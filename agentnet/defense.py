@@ -1,54 +1,60 @@
-"""Strategies for choosing which agents become verifiers (fact-checkers).
+"""Where to place k verifier (fact-checking) agents.
 
-Given a budget of k verifiers, where should they go to limit the cascade?
+Strategies and the lecture each comes from
+  random       baseline
+  degree       Graphs: hubs = high-degree nodes (here: agents read by the most others)
+  betweenness  Strong & Weak Ties: agents carrying the most shortest-path "flow"
+  pagerank     Link Analysis: scaled PageRank (where information pools)
+  hub          Link Analysis: HITS hub score (sources that feed many aggregators)
+  authority    Link Analysis: HITS authority score (aggregators that read many sources)
+  greedy       simulation-based, in the spirit of Kempe, Kleinberg & Tardos (2003);
+               it knows the seeds, so it is a best-case benchmark
 """
 import random
 
 import networkx as nx
 
 from .cascade import run_cascade
+from .linkanalysis import hits, pagerank
+
+STRATEGIES = ["none", "random", "degree", "betweenness", "pagerank", "hub", "authority", "greedy"]
+
+
+def _rank(candidates, score, k):
+    return sorted(candidates, key=lambda v: (-score[v], str(v)))[:k]
 
 
 def place_verifiers(G, k, strategy, seeds=(), q=0.5, rng_seed=0):
-    candidates = [v for v in G.nodes() if v not in set(seeds)]
+    seeds = set(seeds)
+    candidates = [v for v in G.nodes() if v not in seeds]
     k = min(k, len(candidates))
-    if k <= 0:
-        return []
-
-    if strategy == "none":
+    if k <= 0 or strategy == "none":
         return []
     if strategy == "random":
         return random.Random(rng_seed).sample(candidates, k)
-    if strategy == "out_degree":
-        # agents whose output is read by the most other agents
-        return sorted(candidates, key=lambda v: (-G.out_degree(v), str(v)))[:k]
+    if strategy == "degree":
+        return _rank(candidates, dict(G.out_degree()), k)
     if strategy == "betweenness":
-        # agents that sit on the most shortest paths (information brokers)
-        bc = nx.betweenness_centrality(G, seed=rng_seed)
-        return sorted(candidates, key=lambda v: (-bc[v], str(v)))[:k]
+        return _rank(candidates, nx.betweenness_centrality(G), k)
+    if strategy == "pagerank":
+        return _rank(candidates, pagerank(G), k)
+    if strategy in ("hub", "authority"):
+        hub, auth = hits(G)
+        return _rank(candidates, hub if strategy == "hub" else auth, k)
     if strategy == "greedy":
         return greedy(G, k, seeds, q, candidates)
     raise ValueError(f"unknown strategy: {strategy}")
 
 
 def greedy(G, k, seeds, q, candidates=None):
-    """Greedy: repeatedly add the verifier that most reduces the final cascade size.
-    Uses the actual seeds, so it is the best-informed (and slowest) strategy."""
+    """Repeatedly add the verifier that most reduces the final number of adopters."""
     candidates = list(candidates if candidates is not None else G.nodes())
-    # only agents that would otherwise be corrupted are worth protecting
     chosen = []
     for _ in range(k):
-        base = run_cascade(G, seeds, q, chosen)["corrupted"]
-        pool = [v for v in candidates if v in base and v not in chosen and v not in set(seeds)]
+        base = run_cascade(G, seeds, q, chosen)["adopters"]
+        pool = [v for v in candidates if v in base and v not in chosen and v not in seeds]
         if not pool:
             break
-        best, best_size = None, None
-        for v in pool:
-            size = len(run_cascade(G, seeds, q, chosen + [v])["corrupted"])
-            if best_size is None or size < best_size or (size == best_size and str(v) < str(best)):
-                best, best_size = v, size
+        best = min(pool, key=lambda v: (len(run_cascade(G, seeds, q, chosen + [v])["adopters"]), str(v)))
         chosen.append(best)
     return chosen
-
-
-STRATEGIES = ["none", "random", "out_degree", "betweenness", "greedy"]

@@ -1,12 +1,14 @@
 """AgentNet command-line interface.
 
-Examples:
-  python -m agentnet info     --data data/research_team.csv
-  python -m agentnet simulate --data data/research_team.csv --seeds SearchB --q 0.3
-  python -m agentnet simulate --gen ba --n 200 --seeds A0 --q 0.25 --verifiers 5 --strategy greedy
-  python -m agentnet sweep    --gen ws --n 200 --seeds A0 A1 A2
-  python -m agentnet compare  --gen ba --n 200 --q 0.25 --verifiers 10 --trials 20
-  python -m agentnet path     --data data/research_team.csv --source SearchB --target Publisher
+  python -m agentnet info      --data data/research_team.csv
+  python -m agentnet structure --data data/research_team.csv --source SearchB
+  python -m agentnet rank      --data data/research_team.csv
+  python -m agentnet simulate  --data data/research_team.csv --seeds SearchB --a 7 --b 3
+  python -m agentnet simulate  --data data/research_team.csv --seeds SearchB --q 0.3 --verifiers 2 --strategy greedy
+  python -m agentnet sweep     --gen ws --n 200 --seeds A0
+  python -m agentnet compare   --gen ba --n 200 --q 0.25 --verifiers 10
+  python -m agentnet path      --data data/research_team.csv --source SearchB --target Publisher
+  python -m agentnet herd      --n 20 --acc 0.6
 """
 import argparse
 import json
@@ -14,41 +16,83 @@ import os
 import random
 import statistics
 
-from . import network
-from .cascade import blocking_cluster, run_cascade
+from . import herding, network
+from .cascade import blocking_cluster, q_from_payoffs, run_cascade
 from .defense import STRATEGIES, place_verifiers
-from .visualize import draw_cascade, plot_strategies, plot_threshold_sweep
+from .linkanalysis import hits, pagerank, top
+from .visualize import draw_cascade, draw_teams, plot_herding, plot_strategies, plot_threshold_sweep
 
 
 def _graph(args):
     if args.data:
         return network.load_edge_list(args.data)
-    return network.generate(args.gen, n=args.n, seed=args.seed, p=args.p, m=args.m,
-                            k=args.k, beta=args.beta)
+    return network.generate(args.gen, n=args.n, seed=args.seed, p=args.p, m=args.m, k=args.k, beta=args.beta)
+
+
+def _q(args, G):
+    """Threshold: from payoffs (q = b/(a+b)) if given, else --q; --role-q overrides by role."""
+    q = q_from_payoffs(args.a, args.b) if args.a and args.b else args.q
+    if not args.role_q:
+        return q, f"{q:.3g}"
+    per_role = dict((r.split("=")[0], float(r.split("=")[1])) for r in args.role_q)
+    qs = {v: per_role.get(G.nodes[v].get("role"), q) for v in G.nodes()}
+    return qs, f"{q:.3g} (role overrides: {per_role})"
 
 
 def cmd_info(args):
     G = _graph(args)
     print(json.dumps(network.summary(G), indent=2))
-    top = sorted(G.nodes(), key=lambda v: -G.out_degree(v))[:5]
-    print("Most-read agents (out-degree):", ", ".join(f"{v}({G.out_degree(v)})" for v in top))
+    hubs = sorted(G.nodes(), key=lambda v: -G.out_degree(v))[:5]
+    print("Highest out-degree (most-read) agents:", ", ".join(f"{v}({G.out_degree(v)})" for v in hubs))
+
+
+def cmd_structure(args):
+    G = _graph(args)
+    if args.source:
+        print(f"BFS layers from {args.source} (who can receive its error after d hand-offs):")
+        for d, layer in enumerate(network.bfs_layers(G, args.source)):
+            print(f"  distance {d}: {', '.join(sorted(map(str, layer)))}")
+    bt = network.bow_tie(G)
+    print("Bow-tie:", {k: len(v) for k, v in bt.items()})
+    cc = sorted(((network.local_clustering(G, v), v) for v in G), reverse=True)
+    print("Highest clustering coefficient:", ", ".join(f"{v}({c:.2f})" for c, v in cc[:5]))
+    lb = network.local_bridges(G)
+    print(f"Local bridges (neighborhood overlap 0): {len(lb)}")
+    for u, v in lb[:10]:
+        print(f"  {u} -- {v}")
+    groups, removed = network.girvan_newman(G, args.groups)
+    print(f"Girvan-Newman into {len(groups)} groups (removed {len(removed)} ties):")
+    for i, g in enumerate(groups):
+        print(f"  team {i + 1}: {', '.join(map(str, g))}")
+    if args.out:
+        draw_teams(G, groups, lb, args.out)
+        print("Saved figure:", args.out)
+
+
+def cmd_rank(args):
+    G = _graph(args)
+    hub, auth = hits(G, args.steps)
+    pr = pagerank(G, args.s)
+    for name, sc in [("Scaled PageRank (s=%.2f)" % args.s, pr), ("HITS hub", hub), ("HITS authority", auth)]:
+        print(f"{name}: " + ", ".join(f"{v} {x:.3f}" for v, x in top(sc, 5)))
 
 
 def cmd_simulate(args):
     G = _graph(args)
-    verifiers = place_verifiers(G, args.verifiers, args.strategy, args.seeds, args.q, args.seed)
-    res = run_cascade(G, args.seeds, args.q, verifiers)
-    clean, dens = blocking_cluster(G, res, verifiers)
-    print(f"Agents: {G.number_of_nodes()}  Seeds: {args.seeds}  q = {args.q}")
+    q, qtxt = _q(args, G)
+    qnum = q if not isinstance(q, dict) else args.q
+    verifiers = place_verifiers(G, args.verifiers, args.strategy, args.seeds, qnum, args.seed)
+    res = run_cascade(G, args.seeds, q, verifiers)
+    print(f"Agents: {G.number_of_nodes()}  Initial adopters: {args.seeds}  q = {qtxt}")
     print(f"Verifiers ({args.strategy if verifiers else 'none'}): {verifiers}")
     for i, step in enumerate(res["history"]):
-        print(f"  round {i}: +{len(step):3d}  {sorted(map(str, step))[:12]}"
-              f"{' ...' if len(step) > 12 else ''}")
-    print(f"Corrupted: {len(res['corrupted'])}/{G.number_of_nodes()} "
-          f"({res['fraction']:.1%}) after {res['rounds']} rounds; complete cascade: {res['complete']}")
-    if clean:
-        print(f"Blocking cluster: {len(clean)} clean agents, density {dens:.2f} "
-              f"(theorem requires > 1 - q = {1 - args.q:.2f})")
+        names = sorted(map(str, step))
+        print(f"  step {i}: +{len(step):3d}  {names[:12]}{' ...' if len(names) > 12 else ''}")
+    print(f"Adopted false claim: {len(res['adopters'])}/{G.number_of_nodes()} ({res['fraction']:.1%}) "
+          f"after {res['steps']} steps; complete cascade: {res['complete']}")
+    clean, dens = blocking_cluster(G, res, verifiers)
+    if clean and not isinstance(q, dict):
+        print(f"Blocking cluster: {len(clean)} agents, density {dens:.2f} > 1 - q = {1 - q:.2f}")
     if args.out:
         os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
         draw_cascade(G, res, args.seeds, verifiers, args.out)
@@ -58,24 +102,14 @@ def cmd_simulate(args):
 def cmd_sweep(args):
     G = _graph(args)
     qs = [round(0.05 * i, 2) for i in range(1, 21)]
-    rows = {}
-    for strat in (["none"] + ([args.strategy] if args.verifiers else [])):
-        k = 0 if strat == "none" else args.verifiers
-        pts = []
-        for q in qs:
-            ver = place_verifiers(G, k, strat, args.seeds, q, args.seed)
-            pts.append((q, run_cascade(G, args.seeds, q, ver)["fraction"]))
-        rows["no verifiers" if strat == "none" else f"{k} verifiers ({strat})"] = pts
-    for name, pts in rows.items():
-        print(name)
-        print("  " + "  ".join(f"q={q:.2f}:{f:.0%}" for q, f in pts))
+    pts = [(q, run_cascade(G, args.seeds, q)["fraction"]) for q in qs]
+    print("  ".join(f"q={q:.2f}:{f:.0%}" for q, f in pts))
     if args.out:
-        plot_threshold_sweep(rows, args.out)
+        plot_threshold_sweep({"no verifiers": pts}, args.out)
         print("Saved figure:", args.out)
 
 
 def cmd_compare(args):
-    """Average over random seed sets: how well does each strategy contain cascades?"""
     G = _graph(args)
     rng = random.Random(args.seed)
     nodes = list(G.nodes())
@@ -83,59 +117,77 @@ def cmd_compare(args):
     out = {}
     for strat in STRATEGIES:
         k = 0 if strat == "none" else args.verifiers
-        fr = []
-        for t, seeds in enumerate(seed_sets):
-            ver = place_verifiers(G, k, strat, seeds, args.q, args.seed + t)
-            fr.append(run_cascade(G, seeds, args.q, ver)["fraction"])
+        fr = [run_cascade(G, s, args.q, place_verifiers(G, k, strat, s, args.q, args.seed + t))["fraction"]
+              for t, s in enumerate(seed_sets)]
         out[strat] = statistics.mean(fr)
-        print(f"{strat:12s} mean corrupted {out[strat]:6.1%}   "
-              f"max {max(fr):6.1%}   cascades >90% {sum(f > 0.9 for f in fr)}/{len(fr)}")
+        print(f"{strat:12s} mean adopters {out[strat]:6.1%}   max {max(fr):6.1%}   "
+              f"cascades >90% {sum(f > 0.9 for f in fr)}/{len(fr)}")
     if args.out:
-        plot_strategies(out, args.out,
-                        f"{args.verifiers} verifiers, q={args.q}, {args.trials} trials")
+        plot_strategies(out, args.out, f"{args.verifiers} verifiers, q={args.q}, {args.trials} trials")
         print("Saved figure:", args.out)
 
 
 def cmd_path(args):
     G = _graph(args)
     p = network.shortest_contamination_path(G, args.source, args.target)
-    print(" -> ".join(p) if p else "No path: an error at the source cannot reach the target.")
-    if p:
-        print(f"Hops: {len(p) - 1}")
+    print(" -> ".join(p) + f"\nDistance: {len(p) - 1} hops" if p else "No path: the error cannot reach the target.")
+
+
+def cmd_herd(args):
+    r = herding.simulate(args.n, args.acc, args.trials, args.seed)
+    print(json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items()}, indent=2))
+    if args.out:
+        accs = [0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9]
+        rows = [herding.simulate(args.n, a, args.trials, args.seed) for a in accs]
+        plot_herding(accs, rows, args.out)
+        print("Saved figure:", args.out)
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="agentnet", description="Hallucination cascades in multi-agent AI networks")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    def common(sp):
-        sp.add_argument("--data", help="CSV edge list (source,target,...)")
-        sp.add_argument("--gen", choices=["er", "ba", "ws"], default="ba", help="random network type")
+    def graph_opts(sp):
+        sp.add_argument("--data", help="CSV edge list (source,target[,source_role,target_role])")
+        sp.add_argument("--gen", choices=["er", "ba", "ws"], default="ba", help="random network model")
         sp.add_argument("--n", type=int, default=100)
-        sp.add_argument("--p", type=float, default=0.05, help="ER edge probability")
-        sp.add_argument("--m", type=int, default=2, help="BA edges per new agent")
-        sp.add_argument("--k", type=int, default=4, help="WS neighbors")
-        sp.add_argument("--beta", type=float, default=0.1, help="WS rewiring probability")
+        sp.add_argument("--p", type=float, default=0.05, help="Erdos-Renyi edge probability")
+        sp.add_argument("--m", type=int, default=2, help="Barabasi-Albert edges per new agent")
+        sp.add_argument("--k", type=int, default=4, help="Watts-Strogatz neighbors")
+        sp.add_argument("--beta", type=float, default=0.1, help="Watts-Strogatz rewiring probability")
         sp.add_argument("--seed", type=int, default=0, help="random seed")
-        sp.add_argument("--out", help="save a figure to this path")
+        sp.add_argument("--out", help="save a figure here")
 
-    sp = sub.add_parser("info"); common(sp); sp.set_defaults(fn=cmd_info)
+    sp = sub.add_parser("info", help="network summary"); graph_opts(sp); sp.set_defaults(fn=cmd_info)
+    sp = sub.add_parser("structure", help="BFS layers, bow-tie, clustering, local bridges, Girvan-Newman")
+    graph_opts(sp); sp.add_argument("--source"); sp.add_argument("--groups", type=int, default=5)
+    sp.set_defaults(fn=cmd_structure)
+    sp = sub.add_parser("rank", help="PageRank and HITS scores"); graph_opts(sp)
+    sp.add_argument("--s", type=float, default=0.85, help="PageRank scaling factor")
+    sp.add_argument("--steps", type=int, default=20, help="HITS steps k"); sp.set_defaults(fn=cmd_rank)
     for name, fn in [("simulate", cmd_simulate), ("sweep", cmd_sweep)]:
-        sp = sub.add_parser(name); common(sp)
-        sp.add_argument("--seeds", nargs="+", required=True, help="hallucinating agent(s)")
-        sp.add_argument("--q", type=float, default=0.3)
+        sp = sub.add_parser(name, help="linear threshold cascade" if name == "simulate" else "cascade size vs q")
+        graph_opts(sp)
+        sp.add_argument("--seeds", nargs="+", required=True, help="initial adopters (hallucinating agents)")
+        sp.add_argument("--q", type=float, default=0.3, help="threshold q")
+        sp.add_argument("--a", type=float, help="coordination payoff for both using A (accept)")
+        sp.add_argument("--b", type=float, help="coordination payoff for both using B (reject); q = b/(a+b)")
+        sp.add_argument("--role-q", nargs="*", help="heterogeneous thresholds, e.g. critic=0.6 memory=0.5")
         sp.add_argument("--verifiers", type=int, default=0)
-        sp.add_argument("--strategy", choices=STRATEGIES, default="out_degree")
+        sp.add_argument("--strategy", choices=STRATEGIES, default="degree")
         sp.set_defaults(fn=fn)
-    sp = sub.add_parser("compare"); common(sp)
-    sp.add_argument("--q", type=float, default=0.3)
-    sp.add_argument("--verifiers", type=int, default=5)
-    sp.add_argument("--num-seeds", type=int, default=1)
-    sp.add_argument("--trials", type=int, default=20)
+    sp = sub.add_parser("compare", help="compare verifier strategies"); graph_opts(sp)
+    sp.add_argument("--q", type=float, default=0.3); sp.add_argument("--verifiers", type=int, default=5)
+    sp.add_argument("--num-seeds", type=int, default=1); sp.add_argument("--trials", type=int, default=20)
     sp.set_defaults(fn=cmd_compare)
-    sp = sub.add_parser("path"); common(sp)
+    sp = sub.add_parser("path", help="BFS shortest contamination path"); graph_opts(sp)
     sp.add_argument("--source", required=True); sp.add_argument("--target", required=True)
     sp.set_defaults(fn=cmd_path)
+    sp = sub.add_parser("herd", help="information cascade among sequential reviewer agents")
+    sp.add_argument("--n", type=int, default=20, help="number of reviewers")
+    sp.add_argument("--acc", type=float, default=0.6, help="accuracy of each private check, > 0.5")
+    sp.add_argument("--trials", type=int, default=10000); sp.add_argument("--seed", type=int, default=0)
+    sp.add_argument("--out"); sp.set_defaults(fn=cmd_herd)
 
     args = ap.parse_args(argv)
     args.fn(args)

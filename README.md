@@ -1,37 +1,40 @@
 # AgentNet: Hallucination Cascades in Multi-Agent AI Networks
 
-**CECS 427 Group Project, Dynamic Networks.** Author: Armin Rad
+**CECS 427 Dynamic Networks project.** Author: Armin Rad
 
-Modern AI systems are increasingly built as *teams of agents*: a planner hands tasks to search
-agents, summarizers condense what they find, a shared memory stores it, and writers, coders and
-reviewers build on each other's outputs. If one agent hallucinates (states something false with
-confidence), every agent that reads its output may repeat it, and the error can cascade through the
-whole system.
+AI systems are increasingly built as *teams of agents*: a planner hands out tasks, search agents
+retrieve information, summarizers condense it into a shared memory, and writers, coders and
+reviewers build on each other's outputs. When one agent hallucinates (states something false with
+confidence), every agent that reads its output may adopt the false claim, and the error can cascade
+through the whole system.
 
-AgentNet models this as a **directed network** and simulates the spread with the **threshold
-cascade model** from CECS 427 (Easley & Kleinberg, Ch. 19). It then asks a design question:
-*with a budget of k fact-checking "verifier" agents, where should they go to contain a cascade?*
+AgentNet models an agent team as a **directed network** and studies that spread with the models
+from CECS 427: the networked coordination game and linear threshold model, clusters, BFS,
+strong and weak ties, link analysis (HITS, PageRank) and information cascades. It answers:
+*how far does one hallucination spread, and where should a few fact-checking "verifier" agents go
+to stop it?*
+
+## Course topics used
+
+| Lecture | What AgentNet implements | Where |
+|---|---|---|
+| Graphs | Directed graph of agents; BFS layers and shortest contamination path; connected components and giant component; Erdős–Rényi G(n, p) networks | `network.py` |
+| Strong and Weak Ties | Local clustering coefficient; neighborhood overlap; local bridges; Girvan–Newman partitioning by edge betweenness into agent teams | `network.py` |
+| The Web, Link Analysis | Strongly connected components and bow-tie structure; HITS hubs/authorities and scaled PageRank, written as the lecture's update rules; used as verifier strategies | `network.py`, `linkanalysis.py`, `defense.py` |
+| Games | Coordination game on each reading link: payoff a for both accepting, b for both rejecting | `cascade.py` |
+| Cascading Behavior in Networks | Threshold q = b/(a+b); linear threshold model from initial adopters; complete cascades; cluster density and the claim that clusters are the only obstacles to cascades; heterogeneous thresholds | `cascade.py` |
+| Information Cascades | Sequential reviewer agents with private signals; Bayes' rule; a cascade starts when inferred accepts and rejects differ by 2; cascades can be wrong | `herding.py` |
 
 ## Network model
 
 | Element | Meaning |
 |---|---|
-| Node | An AI agent (planner, retriever, summarizer, memory, coder, writer, ...) |
-| Directed edge `u -> v` | Agent `v` reads / consumes agent `u`'s output |
-| State | Each agent is *clean* or *corrupted* (has accepted the false claim) |
-| Threshold `q` | An agent becomes corrupted once at least a fraction `q` of its sources are corrupted (low `q` = gullible, high `q` = skeptical) |
-| Verifier | An agent that fact-checks everything and never becomes corrupted |
-
-## Features
-
-- Load a real agent workflow from CSV, or generate random networks: Erdos-Renyi (`er`),
-  Barabasi-Albert hubs (`ba`), Watts-Strogatz clustered teams (`ws`)
-- Round-by-round threshold cascade simulation with chosen seed (hallucinating) agents
-- Checks the **cascade/cluster theorem**: when a cascade stops, the clean agents form a cluster of density > 1 - q
-- Verifier placement strategies: `random`, `out_degree` (most-read agents), `betweenness` (brokers), `greedy` (simulation-based)
-- BFS shortest **contamination path** between two agents
-- Network summary (density, clustering, connected components)
-- Figures: colored cascade map, threshold sweep curves, strategy comparison bar chart
+| Node | An AI agent (planner, search, summarizer, memory, coder, writer, ...) |
+| Directed edge `u -> v` | Agent `v` reads agent `u`'s output (`u` is one of `v`'s sources) |
+| Behavior A / B | A = has accepted the false claim, B = rejects it |
+| Initial adopters | The hallucinating agent(s) |
+| Threshold `q` | An agent switches to A once at least a fraction `q` of its sources use A; `q = b/(a+b)` from the coordination payoffs |
+| Verifier | A fact-checking agent that never switches to A |
 
 ## Installation
 
@@ -46,33 +49,39 @@ pip install -r requirements.txt
 
 ## Running
 
-All commands are run from the repository's top folder.
+All commands run from the repository's top folder. `python -m agentnet <command> -h` lists every option.
 
 ```bash
-# Network summary
-python -m agentnet info --data data/research_team.csv
+D=data/research_team.csv     # on Windows type the path in full
 
-# Simulate: SearchB hallucinates, agents believe a claim if 30% of their sources say it
-python -m agentnet simulate --data data/research_team.csv --seeds SearchB --q 0.3 --out results/cascade.png
+# Network summary: components, clustering, bow-tie, local bridges
+python -m agentnet info --data $D
 
-# Same with 2 verifiers placed greedily
-python -m agentnet simulate --data data/research_team.csv --seeds SearchB --q 0.3 --verifiers 2 --strategy greedy
+# BFS layers from an agent, bow-tie, clustering, local bridges, Girvan-Newman teams (+ team map)
+python -m agentnet structure --data $D --source SearchB --groups 5 --out results/teams.png
 
-# Random 200-agent hub network
-python -m agentnet simulate --gen ba --n 200 --seeds A0 A5 --q 0.25 --verifiers 10 --strategy out_degree --out results/ba.png
+# Scaled PageRank and HITS hub/authority scores
+python -m agentnet rank --data $D
 
-# Cascade size for q = 0.05 ... 1.0
+# Linear threshold cascade; q from coordination payoffs: q = b/(a+b) = 3/10
+python -m agentnet simulate --data $D --seeds SearchB --a 7 --b 3 --out results/cascade.png
+
+# Heterogeneous thresholds: only the summarizers are skeptical
+python -m agentnet simulate --data $D --seeds SearchB --q 0.3 --role-q summarizer=0.6
+
+# Two verifiers placed by a strategy: random, degree, betweenness, pagerank, hub, authority, greedy
+python -m agentnet simulate --data $D --seeds SearchB --q 0.3 --verifiers 2 --strategy hub
+
+# BFS shortest contamination path
+python -m agentnet path --data $D --source SearchB --target Publisher
+
+# Random 200-agent networks: cascade size vs q, and strategy comparison
 python -m agentnet sweep --gen ws --n 200 --seeds A0 --out results/sweep.png
-
-# Compare all verifier strategies over 20 random seed sets
 python -m agentnet compare --gen ba --n 200 --q 0.25 --verifiers 10 --num-seeds 2 --trials 20 --out results/compare.png
 
-# BFS: fastest route for an error from one agent to another
-python -m agentnet path --data data/research_team.csv --source SearchB --target Publisher
+# Information cascade among 20 sequential reviewer agents with 60%-accurate checks
+python -m agentnet herd --n 20 --acc 0.6 --out results/herding.png
 ```
-
-Use `python -m agentnet <command> -h` to see every option (network size, `--p`, `--m`, `--k`,
-`--beta`, `--seed`, etc.).
 
 ### Using your own data
 
@@ -82,53 +91,63 @@ Make a CSV with header `source,target` (optionally `source_role,target_role`); e
 ## Testing
 
 ```bash
-python -m pytest -q          # 8 unit tests
-bash run_experiments.sh      # reproduces every scenario and figure in the report (into results/)
+python -m pytest -q          # 20 unit tests
+bash run_experiments.sh      # reproduces every result and figure in the report and slides
 ```
 
-The unit tests check hand-calculable cases (chains, the exact threshold boundary, verifiers cutting
-a chain), that cascades shrink as `q` grows, the cascade/cluster theorem on ER, BA and WS graphs,
-input validation, CSV loading, and that greedy placement never makes things worse.
+Several tests reproduce worked examples from the lecture slides: the threshold formula
+(a = 3, b = 2 gives q = 2/5) and the cascade from initial adopters v and w; the clustering
+coefficient example CC(A) = 3/10; the 8-page PageRank example (1/2, 1/8 after one update;
+5/16 after two; equilibrium 4/13, 2/13, 1/13); and the urn experiment (Pr = 2/3, cascade after
+two matching guesses). Others check local bridges, Girvan–Newman, the bow-tie, BFS layers,
+heterogeneous thresholds, the cluster claim on ER/BA/WS networks, and input validation.
 
 ## Project structure
 
 ```
 CECS427-Project/
-  agentnet/network.py    build/load networks, summary stats, BFS path
-  agentnet/cascade.py    threshold cascade + cluster density / theorem check
-  agentnet/defense.py    verifier placement strategies
-  agentnet/visualize.py  matplotlib figures
-  agentnet/cli.py        command-line interface
-  data/research_team.csv sample 19-agent research-assistant workflow (simulated, student-created)
-  tests/test_agentnet.py unit tests
-  sweep_topologies.py    scenario 4 script
-  run_experiments.sh     reproduces all report results
-  results/               generated figures
-  docs/AgentNet_Report.pdf  project report
+  agentnet/network.py      graph building, BFS, bow-tie, clustering, overlap, local bridges, Girvan-Newman
+  agentnet/linkanalysis.py HITS and scaled PageRank (lecture update rules)
+  agentnet/cascade.py      coordination game threshold, linear threshold model, cluster density
+  agentnet/defense.py      verifier placement strategies
+  agentnet/herding.py      sequential information cascade model
+  agentnet/visualize.py    matplotlib figures
+  agentnet/cli.py          command-line interface
+  data/research_team.csv   sample 19-agent research-assistant workflow (simulated, student-created)
+  tests/test_agentnet.py   unit tests
+  sweep_topologies.py      threshold sweep on ER, BA, WS networks
+  run_experiments.sh       reproduces all results
+  results/                 generated figures
+  docs/AgentNet_Report.pdf project report
 ```
 
 ## Dependencies
 
-- [NetworkX](https://networkx.org/) 3.x: graph data structures, random graph generators, BFS, betweenness centrality
+- [NetworkX](https://networkx.org/) 3.x: graph data structures, random graph generators, SCCs, edge/node betweenness
 - [Matplotlib](https://matplotlib.org/) 3.x: figures
 - [pytest](https://pytest.org/): tests
 
 ## Sample data
 
-`data/research_team.csv` is a **simulated, student-created** dataset describing a 19-agent
-"AI research assistant" workflow (orchestrator, planner, 3 search agents, 3 summarizers, shared
-memory, analyst, 2 coders, tester, chart maker, writer, critic, editor, translator, publisher).
+`data/research_team.csv` is a **simulated, student-created** 19-agent "AI research assistant"
+workflow (orchestrator, planner, 3 search agents, 3 summarizers, shared memory, analyst,
+2 coders, tester, chart maker, writer, critic, editor, translator, publisher; 47 reading links).
 Random networks are generated by NetworkX at run time.
 
 ## Citations
 
-- D. Easley and J. Kleinberg, *Networks, Crowds, and Markets*, Cambridge University Press, 2010, Ch. 19 (threshold cascade model, cluster density theorem).
-- M. Granovetter, "Threshold Models of Collective Behavior," *American Journal of Sociology*, 83(6), 1978.
-- D. Kempe, J. Kleinberg, E. Tardos, "Maximizing the Spread of Influence through a Social Network," KDD 2003 (greedy node selection).
-- A. Hagberg, D. Schult, P. Swart, "Exploring Network Structure, Dynamics, and Function using NetworkX," SciPy 2008.
-- J. D. Hunter, "Matplotlib: A 2D Graphics Environment," *Computing in Science & Engineering*, 9(3), 2007.
-- Generative AI (Claude, Anthropic) was used to help draft code and documentation; all code was reviewed and is explained by the team.
+- K. Nguyen, CECS 427 Dynamic Networks lecture slides (Graphs; Strong and Weak Ties; Games; Cascading Behavior in Networks; Information Cascades; The Web, Link Analysis and Web Search), CSULB.
+- D. Easley and J. Kleinberg, *Networks, Crowds, and Markets*, Cambridge University Press, 2010 (Ch. 2, 3, 6, 13, 14, 16, 19).
+- M. Granovetter, "The Strength of Weak Ties," *American Journal of Sociology*, 78(6), 1973.
+- M. Girvan and M. E. J. Newman, "Community structure in social and biological networks," *PNAS*, 99(12), 2002.
+- J. Kleinberg, "Authoritative sources in a hyperlinked environment," *Journal of the ACM*, 46(5), 1999 (HITS).
+- S. Brin and L. Page, "The anatomy of a large-scale hypertextual Web search engine," WWW 1998 (PageRank).
+- S. Bikhchandani, D. Hirshleifer, I. Welch, "A theory of fads, fashion, custom, and cultural change as informational cascades," *Journal of Political Economy*, 100(5), 1992.
+- D. Kempe, J. Kleinberg, É. Tardos, "Maximizing the spread of influence through a social network," KDD 2003 (greedy selection).
+- P. Erdős and A. Rényi, 1959; A.-L. Barabási and R. Albert, *Science* 1999; D. J. Watts and S. H. Strogatz, *Nature* 1998 (random network models).
+- A. Hagberg, D. Schult, P. Swart, "Exploring Network Structure, Dynamics, and Function using NetworkX," SciPy 2008. J. D. Hunter, "Matplotlib," *CiSE* 2007.
+- Generative AI (Claude, Anthropic) was used to help draft code and documentation; all code was reviewed and is explained by the author.
 
-## Team contributions
+## Contributions
 
-- **Armin Rad**: problem definition, network model, all code (simulation, defenses, CLI, visualization), tests, experiments, README and report.
+- **Armin Rad**: problem definition, network model, all code (simulation, structure analysis, link analysis, herding, defenses, CLI, visualization), tests, experiments, README, report and presentation.

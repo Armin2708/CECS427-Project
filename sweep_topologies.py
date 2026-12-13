@@ -21,5 +21,5 @@ for kind, name in NAMES.items():
     rows[name] = pts
     print(f"{name:22s}", " ".join(f"{q:.2f}:{f:.0%}" for q, f in pts))
 
-plot_threshold_sweep(rows, "results/s4_sweep.png", "Mean cascade size, 200 agents, 1 random seed")
+plot_threshold_sweep(rows, "results/s4_sweep.png", "Mean cascade size, 200 agents, 1 random initial adopter")
 print("Saved figure: results/s4_sweep.png")
