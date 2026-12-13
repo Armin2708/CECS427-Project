@@ -38,14 +38,15 @@ cascade model** from CECS 427 (Easley & Kleinberg, Ch. 19). It then asks a desig
 Requires Python 3.9+.
 
 ```bash
-cd agentnet
+git clone https://github.com/Armin2708/CECS427-Project.git
+cd CECS427-Project
 python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
 ## Running
 
-All commands are run from the `agentnet` folder.
+All commands are run from the repository's top folder.
 
 ```bash
 # Network summary
@@ -92,7 +93,7 @@ input validation, CSV loading, and that greedy placement never makes things wors
 ## Project structure
 
 ```
-agentnet/
+CECS427-Project/
   agentnet/network.py    build/load networks, summary stats, BFS path
   agentnet/cascade.py    threshold cascade + cluster density / theorem check
   agentnet/defense.py    verifier placement strategies
