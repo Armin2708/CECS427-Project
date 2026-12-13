@@ -2,6 +2,8 @@
 
 **CECS 427 Dynamic Networks project.** Author: Armin Rad
 
+**Presentation video:** https://youtu.be/Awt139_LKLc
+
 AI systems are increasingly built as *teams of agents*: a planner hands out tasks, search agents
 retrieve information, summarizers condense it into a shared memory, and writers, coders and
 reviewers build on each other's outputs. When one agent hallucinates (states something false with
