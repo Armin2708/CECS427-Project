@@ -104,6 +104,7 @@ CECS427-Project/
   sweep_topologies.py    scenario 4 script
   run_experiments.sh     reproduces all report results
   results/               generated figures
+  docs/AgentNet_Report.pdf  project report
 ```
 
 ## Dependencies
