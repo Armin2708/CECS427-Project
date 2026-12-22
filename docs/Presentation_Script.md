@@ -216,4 +216,4 @@ python3 -m agentnet simulate --data $A --seeds LitRetriever --q 0.25 --verifiers
 >
 > **ask which way the arrows point first.**
 >
-> Thank you—I'd love to take your questions!"
+> Thanks for watching!"
