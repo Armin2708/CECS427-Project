@@ -87,3 +87,9 @@ $PY sweep_topologies.py
 $PY -m agentnet compare --gen ba --n 200 --q 0.25 --verifiers 10 --num-seeds 2 --trials 20 --out results/s5_compare_ba.png
 $PY -m agentnet compare --gen ws --n 200 --q 0.25 --verifiers 10 --num-seeds 2 --trials 20 --out results/s5_compare_ws.png
 $PY -m agentnet herd --n 20 --acc 0.6 --out results/s6_herding.png
+
+# Slide-deck animations: guarding the hub, and the RegRetriever bypass
+$PY -m agentnet animate --data $A --seeds LitRetriever --q 0.25 --verifiers 1 --strategy hub --before-after \
+  --fps 0.85 --title "No Guard vs. Guarding the Biggest Hub" --out results/anim_hub_guard.mp4
+$PY -m agentnet animate --data $A --seeds RegRetriever --q 0.25 --verifiers 1 --strategy betweenness \
+  --fps 0.85 --title "Same guard, different source (RegRetriever)" --out results/anim_bypass.mp4

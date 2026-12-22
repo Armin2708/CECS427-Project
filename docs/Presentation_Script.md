@@ -1,219 +1,309 @@
-# AgentNet: Video Presentation Script (Veritasium Style)
+# The Telephone Game, but with AI
 
-**Title:** Why Guarding Your Most Connected AI Agent Fails Completely  
-**Presenter:** Armin Rad  
-**Course:** CECS 427: Dynamic Networks  
-**Target Runtime:** 15–17 minutes  
-**Narrative Spine:** Puts the viewer directly in Armin's shoes building **AuraScan**, breaking the **1 Big Hook Question** into **6 Chapters**, each split into **3 short, punchy sub-chapters** (zero walls of text).
+**Presenter:** Armin Rad | **Course:** CECS 427, Dynamic Networks | **Slides:** `docs/Presentation_Slides.pptx`
 
----
+Lines in **[brackets]** are cues, don't read them out. You don't have to say this word for word. If you'd say something differently, say it your way. At a normal talking speed it runs about 18 minutes.
 
-## OPENING HOOK (0:00 – 1:20): *Put Yourself in My Shoes*
+## Slide 1 (0:00): The telephone game
 
-### 0.1 The 2 AM AuraScan Bug
-**[VISUAL: SLIDE 1: Talking head + quick mock-up of a phone scanning a barcode, then a red warning flag rippling across 4 screens.]**
-> "Put yourself in my shoes for thirty seconds.
->
-> For the past few months I've been building **AuraScan**, an app where you scan a product barcode or ingredient label, and behind the scenes a team of automated AI modules reads scientific sources, grades each ingredient, maps body-organ impacts, and gives you a personalized verdict.
->
-> One night I caught a single wrong claim slip into one upstream research step. Within seconds, that one mistake showed up on the ingredient card, the organ map, the personalized health verdict, *and* our public comparison pages."
+**[The video starts by itself. Talk while it plays.]**
 
-### 0.2 The Real Engineering Constraint
-**[VISUAL: Budget icon: 1 blue Verifier Shield hovering over a 12-node network.]**
-> "My first instinct was: *just fact-check every single step!*
->
-> Except in a real product, deep fact-checking costs real latency and real money. You can't stall a barcode scan for thirty seconds checking all twelve modules. Suppose you only have budget to put **one** strict fact-checking verifier into the pipeline.
->
-> Which module do you guard?"
+Hey, I'm Armin. So, you've probably played the telephone game before, right?
 
-### 0.3 The Big Hook Question
-**[VISUAL: Bold dark card: biggest hub gets a shield while a red wave flows straight past it.]**
-> "Almost everyone, including me, immediately says: **guard the biggest hub.** Protect the single most connected module in the system.
->
-> Except when I actually tested that on AuraScan's workflow... guarding the biggest hub saved **zero agents.** Literally not one.
->
-> So here is the big question we're going to solve together:
-> **When one AI agent hallucinates inside a real product like AuraScan, why does protecting the biggest hub completely fail, and where should you actually put your one fact-checker instead?**"
+Everybody sits in a line. The first kid whispers something to the kid next to them, and they whisper it to the next kid, and it just keeps going until the end.
 
----
+So here, the first kid says "meet me at the park after lunch." Okay, pretty simple.
 
-## CHAPTER 1 (1:20 – 3:20)
-### Question 1: *"Why is an AuraScan hallucination a network problem, not a prompt problem?"*
+The second kid gets it right. But then the third kid hears it wrong. They think they heard "shark" instead of "park."
 
-### 1.1 From One Chatbot to a 12-Agent Relay Race
-**[VISUAL: SLIDE 2: Cut from 1 chatbot icon to AuraScan's 12-agent map (`results/aurascan_noverif.png`).]**
-> "When most people hear 'AI hallucination,' they think of one chatbot giving one bad reply. You tweak one prompt and move on.
->
-> In AuraScan, one barcode scan isn't one prompt, it's a **12-module relay race**. Each module reads the outputs of earlier modules and passes its result downstream.
->
-> That means a single bad claim can cascade across the whole product. To study it, I built **AgentNet**, a Python tool that models any multi-agent workflow as a network."
+And now the next kid has no idea that's wrong. They just pass on what they heard, and it gets a little worse.
 
-### 1.2 Mapping Who Reads Whom (and Why)
-**[VISUAL: Highlight left → middle → right across the 12 nodes.]**
-> **`[CLASS CONNECTION: Directed Graphs]`**  
-> *"In CECS 427 terms, this is a **directed graph**: 12 nodes (agents) and 29 directed edges, where `u → v` means agent `v` reads agent `u`'s output."*
->
-> Trace it left to right in plain English:
-> - **Left (`IN`, 6 nodes):** `LabelScanner` reads the barcode → `IngredientParser` splits the ingredients → three separate retrievers (`RegRetriever`, `LitRetriever`, `InstRetriever`) pull regulator lists, papers, and medical monographs → all four feed `EvidenceSynth`.
-> - **Middle (`Core`, 3 nodes):** `EvidenceSynth` writes to `ResearchCache`, which loops back and forth with `GradeEngine` and `OrganMapper`.
-> - **Right (`OUT`, 3 nodes):** Those graded outputs feed the screens users actually see: `Personalizer`, `ProductCard`, and `ContentHub`.
+And by the end, you've got "the shark ate my lunch."
 
-### 1.3 The Hidden Shape Inside AuraScan
-**[VISUAL: Circle the 3 bow-tie zones and pulse the single dashed arrow `EvidenceSynth → ResearchCache`.]**
-> **`[CLASS CONNECTION: Bow-Tie & Local Bridge]`**  
-> *"Without trying to force it, my real app formed Broder's **bow-tie** from our Link Analysis lecture: **IN (6) → SCC Core (3) → OUT (3).**"*
->
-> "And look right here between `EvidenceSynth` and `ResearchCache`: those two nodes share zero neighbors in common.
->
-> **`[CLASS CONNECTION: Strong & Weak Ties]`**  
-> *"That makes **neighborhood overlap = 0**, our graph's **only local bridge**."*
->
-> Keep your eyes on that bridge. Next question: if one retriever makes something up, why would `EvidenceSynth` even believe it?"
+And nobody was trying to mess it up. One kid heard it wrong, and everybody after that was working with the wrong message.
 
----
+## Slide 2 (0:56): What if the players were AI?
 
-## CHAPTER 2 (3:20 – 5:20)
-### Question 2: *"How does one AuraScan agent decide whether to believe a false claim?"*
+So now imagine it's not kids. It's a bunch of AI programs passing info to each other. And you're the person at the end of the line who has to trust it.
 
-### 2.1 The Group-Chat Rumor Intuition
-**[VISUAL: SLIDE 3: Simple 4-friend rumor icon.]**
-> "Think about a group chat with four friends. If one friend sends a wild claim and the other three don't back it up, you probably ignore it.
->
-> Once two of your four friends say the exact same thing, you start thinking: *wait, maybe this is real.*
->
-> An aggregator agent like AuraScan's `EvidenceSynth` reading four upstream sources behaves the exact same way."
+That's what this project is about.
 
-### 2.2 The Threshold Formula from Class
-**[VISUAL: Clean payoff formula card: `q = b / (a + b)`.]**
-> **`[CLASS CONNECTION: Coordination Game & Linear Threshold]`**  
-> *"In CECS 427, we model each reading link as a **coordination game**: payoff **`a`** if both agents accept the false claim (A), payoff **`b`** if both reject it (B), and `0` on a mismatch. An agent flips from B to A the moment its fraction of infected sources **`p`** reaches **`q = b / (a + b)`**."*
->
-> "In everyday words, **`q` is skepticism**:
-> - `q = 0.50` means an agent demands at least half its sources to agree.
-> - `q = 0.25` (`a = 3, b = 1`) means it's trusting, just **1 out of 4** bad sources is enough to flip it."
+## Slide 3 (1:13): One misread study can reach the user's screen
 
-### 2.3 Watching `EvidenceSynth` Decide Live
-**[PLAY ANIMATION: SLIDE 3: `results/anim_agent_decision.mp4`]**
-> "I wrote a Matplotlib `FuncAnimation` visualizer in AgentNet (`python3 -m agentnet decide`) so you can watch `EvidenceSynth` decide frame by frame at `q = 0.50`:
-> - **0 of 4 red:** `p = 0.00`: stays green.
-> - **1 of 4 red (`LitRetriever`):** `p = 0.25 < 0.50`: holds firm!
-> - **2 of 4 red (`RegRetriever`):** `p = 0.50 >= q`: bar hits the dashed line, and `EvidenceSynth` flips **RED**.
->
-> Now imagine what happens in AuraScan when `EvidenceSynth` isn't skeptical at `0.50`, but trusting at `q = 0.25`: **that very first bad paper from `LitRetriever` already flips it.**"
+Let me give you a real example. I'm working on an app called AuraScan. You scan a product, like a snack or a lotion, and it tells you what's in it and what the research says about it.
 
----
+It looks like one app, but in the background there are a bunch of steps, and each one has its own job. I'm going to call each one an agent.
 
-## CHAPTER 3 (5:20 – 7:45)
-### Question 3: *"Once one retriever hallucinates, how far, and how fast, does it wreck AuraScan?"*
+So one agent looks up studies. The next one writes a summary. The next one saves it. Then one gives it a grade, and then it shows up on your screen.
 
-### 3.1 Stepping Through the Wave
-**[PLAY HERO ANIMATION: SLIDE 4: `results/anim_aurascan_cascade.mp4`]**
-> "AgentNet's `run_cascade` runs this linear threshold rule step by step and stores every newly flipped wave in `history`. My `animate` command loops straight through `history` and turns each wave bright red. Watch `LitRetriever` hallucinate at `q = 0.25`:
-> - **Step 0:** `LitRetriever` starts dark red (1/12).
-> - **Step 1:** `EvidenceSynth` flips (1/4 = 0.25).
-> - **Step 2:** The error crosses our **sole local bridge** into `ResearchCache`.
-> - **Step 3:** `GradeEngine` reads the poisoned cache and flips red.
-> - **Step 4:** Huge fan-out, `OrganMapper`, `Personalizer`, and `ProductCard` ALL flip at once.
-> - **Step 5:** `ContentHub` flips, **8 out of 12 agents (66.7%) infected!**"
+So it's basically the telephone game.
 
-### 3.2 Why Five Steps, and Why Four Nodes Survived
-**[VISUAL: Point to the 4 clean white nodes on the left of Slide 4.]**
-> **`[CLASS CONNECTION: BFS & Blocking Cluster Theorem]`**  
-> *"Two CECS 427 results show up immediately: those 5 waves match the exact **BFS shortest contamination path** (5 hops from `LitRetriever` to `ContentHub`). And by our **Clusters Are the Only Obstacles** theorem, the 4 clean nodes on the left survive because their holdout source density is **`1.00 > 1 − q = 0.75`**."*
+Now let's say that first agent reads a study wrong. It says some ingredient is bad for you, and it's actually fine. Well, the next agent doesn't know that. It just writes the summary. Then it gets saved, then it gets graded, and now you're in the store looking at a warning that isn't true.
 
-### 3.3 The Razor-Thin Tipping Point
-**[VISUAL: Callout stat: `q = 0.25 → 8/12` vs. `q = 0.30 → 1/12`.]**
-> "Here's what stunned me for AuraScan: nudge `q` up by just `0.05` (to `0.30`), or keep 11 agents at `0.25` and raise **only** `EvidenceSynth` to `0.50`, and the whole cascade collapses from **8/12 down to 1/12** in zero steps (blocking cluster density `0.75 > 0.70`).
->
-> One skeptical gate changes everything. Which brings us back to my 2 AM engineering constraint: if I only get **one fact-checker**, where do I put it?"
+When AI gets something wrong like that, people call it a hallucination. And here, that one bad answer keeps getting passed along.
 
----
+## Slide 4 (2:27): One wrong claim. One fact-checker. Where does it go?
 
-## CHAPTER 4 (7:45 – 11:30)
-### Question 4: *"I only get ONE fact-checker for AuraScan, why was my first instinct completely wrong?"*
+So how do you fix that?
 
-### 4.1 My Prediction (Before Running the Code)
-**[VISUAL: SLIDE 5: Red Prediction Banner.]**
-> "Before testing AuraScan, I had already run AgentNet on a 19-agent cyclical team (`research_team.csv`) and 200-agent hub networks. On both, **out-degree** and **HITS hub** beat betweenness and PageRank.
->
-> So I wrote down my prediction first: *guarding AuraScan's biggest hub (`out-degree` / `HITS hub`) will win again, and betweenness will lag behind.*"
+You could just check everything at every step. But checking takes time and it costs money.
 
-### 4.2 The Live Terminal Test (and Plot Twist!)
-**[VISUAL: SLIDE 5: Switch to Live Terminal with large font, run 5 commands (~75 sec).]**
-```bash
-A=data/aurascan_workflow.csv
-python3 -m agentnet rank --data $A
-python3 -m agentnet simulate --data $A --seeds LitRetriever --q 0.25 --verifiers 1 --strategy hub
-python3 -m agentnet simulate --data $A --seeds LitRetriever --q 0.25 --verifiers 1 --strategy pagerank
-python3 -m agentnet simulate --data $A --seeds LitRetriever --q 0.25 --verifiers 1 --strategy betweenness
-python3 -m agentnet simulate --data $A --seeds LitRetriever --q 0.25 --verifiers 1 --strategy greedy
-```
-> "Look at that output. **My prediction completely blew up.**
-> - **Out-degree & HITS hub** picked **`IngredientParser`** (out-degree 6, #1 hub `0.155`) → **8/12 still infected. 0% saved!** Think of a highway: putting a tollbooth *behind* the on-ramp catches zero cars. `IngredientParser` sits **upstream** of `LitRetriever`.
-> - **PageRank** (`ContentHub`) and **HITS authority** (`ProductCard`) → **7/12 still infected.** That's putting a guard at the exit door *after* the building burned down.
-> - **Betweenness** picked **`GradeEngine`** inside the `SCC` core → **3/12 infected**, saving **all 4 user-facing screens!** And if a stale bug starts directly inside `ResearchCache`, hub still loses **6/12**, while betweenness on `GradeEngine` drops it to **1/12**, tying greedy!
-> - **Greedy** (the cheating upper bound that knows the seed) picked **`EvidenceSynth`**, our **sole local bridge**, stopping `LitRetriever` at **1/12**."
+So let's say you can only check one step. You get one fact-checker, and you can put it on any agent you want. Whatever agent you pick, it won't pass on the wrong info.
 
-### 4.3 Watching the Verifier Shield Block the Wave
-**[PLAY ANIMATION: SLIDE 6: `results/anim_before_after.mp4` + bottom chart `results/aurascan_compare_k1.png`.]**
-> "Watch them race side by side:
-> - Steps 0, 1, 2 look identical on both sides as the wave enters `ResearchCache`.
-> - Step 3: left side floods every user screen; right side **slams into the blue `GradeEngine` shield and freezes at `3/12 [BLOCKED!]`**.
->
-> Across **24 random seeds**, betweenness is #1 for 1 verifier (`43.4%` vs. `49.3%` for hub). Only when I pay for a **2nd** verifier (`k = 2`) does hub catch up (`32.6%` vs. `38.9%`), because `GradeEngine` is the #2 HITS hub!"
+Where would you put it?
 
----
+**[Pause.]**
 
-## CHAPTER 5 (11:30 – 13:45)
-### Question 5: *"Is this just a quirk of AuraScan, or a universal law of multi-agent networks?"*
+Think about it for a second, because the first answer I'd go with doesn't work at all.
 
-### 5.1 Zooming Out to 200-Agent Networks
-**[VISUAL: SLIDE 7: `results/s4_sweep.png` (left) + `results/s5_compare_ba.png` (right).]**
-> **`[CLASS CONNECTION: Random Networks: ER, BA, WS]`**  
-> *"To test if this generalizes, I ran 200-agent **Erdős–Rényi** (random), **Barabási–Albert** (hub-heavy), and **Watts–Strogatz** (clustered teams) networks."*
->
-> "All three hit a cliff near **`q ≈ 0.30`**. Clustered Watts–Strogatz teams stay **94% infected** up to `0.25`, then plummet to **2%** at `0.35`. Clusters amplify lies below `q`, and act as firebreaks above `q`."
+## Slide 5 (3:01): Three questions
 
-### 5.2 Why My Prediction Worked on BA, But Failed on AuraScan
-**[VISUAL: Point to `results/s5_compare_ba.png` on Slide 7.]**
-> "Look at the right chart: on 200-agent hub-heavy BA networks (`k = 10` verifiers), **HITS hub (`25.5%`) beats betweenness (`30.1%`).**
->
-> That resolves the entire mystery: **symmetrical, looping networks reward hub defense; directed bow-tie pipelines like AuraScan reward bottleneck defense.**"
+So I'm going to go through three things.
 
-### 5.3 The 20-Reviewer Trap (Why More AI Agents Can Make Things Worse)
-**[VISUAL: SLIDE 8: `results/s6_herding.png`.]**
-> "One last trap I ran into thinking about AuraScan: *what if I just line up 20 AI reviewer agents in a row to double-check every card?*
->
-> **`[CLASS CONNECTION: Information Cascades & Bayes' Rule]`**  
-> *"If each reviewer sees earlier verdicts (the **urn model** from lecture, 60% private accuracy), Bayes' rule proves that once 'accepts' lead 'rejects' by **2**, every later reviewer rationally ignores its own check and copies the line."*
->
-> "Across 10,000 trials, sequential reviewers lock into a **wrong cascade 30% of the time** (only **70%** accurate). Simply hiding earlier verdicts and taking an **independent majority vote** jumps accuracy to **81%**, for free."
+One, how does a mistake like this spread? Two, where should you put the fact-checker? And three, what happens if the mistake starts somewhere else? That last one kind of messes everything up.
 
----
+## Slide 6 (3:18): AuraScan is the case study. AgentNet is the app.
 
-## CHAPTER 6 (13:45 – 16:00)
-### Question 6: *"So what did I actually learn for AuraScan, and what's still missing?"*
+Real quick, there are two names here. AuraScan is just my example. AgentNet is the actual program for this class.
 
-### 6.1 Three Engineering Rules I'm Taking Back to AuraScan
-**[VISUAL: SLIDE 9 (Left): 3 numbered color-coded rule cards.]**
-> "Every question we asked comes down to **three concrete rules** I can actually apply to AuraScan:
-> 1. **Guard your bow-tie bottleneck, not your highest-degree hub.** Put strict deterministic verification on `GradeEngine` (core chokepoint) and `EvidenceSynth → ResearchCache` (local bridge).
-> 2. **Push key aggregators past `q > 1/d`.** Requiring at least 2 of 4 sources to agree at `EvidenceSynth` stops single-source hallucinations before they ever hit cache.
-> 3. **Keep reviewers blind until vote time.** Independent checks beat sequential herding (`81%` vs. `70%`) at zero extra compute."
+AgentNet is written in Python. You give it a file that says which agent reads from which. Then you tell it which agent makes the mistake, and how many fact-checkers you have.
 
-### 6.2 Honest Limitations & What I'd Build Next
-**[VISUAL: SLIDE 9 (Right): Limitations & 22/22 test verification card.]**
-> "This prototype still has real limits:
-> - Adoption is **binary** (clean vs. infected) with no confidence decay or recovery across hops.
-> - `greedy` cheats by knowing the seed, so it's a theoretical ceiling, not a runtime strategy.
-> - Next steps: **weighted trust edges** (official regulators outweighing a single study), **recovery dynamics**, and calibrating `q` on real audit logs.
->
-> Every algorithm is verified by **22 pytest unit tests** matching CECS 427 lecture examples, and `bash run_experiments.sh` reproduces every chart and animation."
+Then it runs the whole thing step by step and shows you who ended up with the wrong info.
 
-### 6.3 Closing Callback to the Hook
-**[VISUAL: SLIDE 10: Dark closing quote + GitHub link.]**
-> "So the next time you're building an AI pipeline, or anyone tells you to guard the biggest hub in a network...
->
-> **ask which way the arrows point first.**
->
-> Thanks for watching!"
+## Slide 7 (3:48): 12 agents, 29 arrows
+
+Okay, so this is what the example looks like as a network. This is a simple version of my app, not the exact real thing.
+
+Each circle is an agent, and there are 12 of them. Each arrow shows where the info goes, and there are 29 of those. In class we call this a directed graph. That just means the arrows go one way.
+
+**[Point to the left.]** On the left is where info comes in. It scans the label, splits up the ingredients, and then three agents go look stuff up.
+
+**[Point to the middle.]** In the middle, these three send stuff back and forth to each other. That's the saved research, the grade, and what it does to your body.
+
+**[Point to the right.]** And on the right is what people actually see. So the personal advice, the product page, and the articles.
+
+In class we called this shape a bow-tie.
+
+Now here's one thing that's different from the telephone game. In the game, you only hear from one person. But here, one agent might be reading from three or four others. So what happens if one of them is wrong and the rest are right?
+
+## Slide 8 (5:04): Agents believe what enough sources repeat
+
+Think about a group chat. One friend texts, "hey, class is cancelled tomorrow." You're probably like, okay, maybe, I don't know.
+
+But then another friend says the same thing. Now you kind of believe it.
+
+So everybody has a point where they go, okay, fine, I believe it. In this project, that point is a number called q. It's just how hard it is to convince you.
+
+If q is 0.5, you need half your sources to say it. If q is 0.25, you only need one out of four.
+
+The formula up here is from the coordination games we did in class. The a is what you get for going along with the claim, and the b is what you get for not going along. But all you really need is this: low q means you believe stuff easily, high q means you don't.
+
+## Slide 9 (6:03): One agent decides
+
+**[The video starts by itself. Something changes about every four seconds.]**
+
+So let's watch one agent do this. This is the one that writes the summary. It reads from four other agents, and q is 0.5, so it needs half of them.
+
+Right now, everybody's fine.
+
+Okay, now one of them is wrong. That's one out of four. That's not enough, so nothing happens.
+
+Now a second one is wrong. That's two out of four, so that's half. And it flips.
+
+So now this agent is wrong too, and it's going to pass that on to whoever reads from it.
+
+The other two don't really matter. It already flipped.
+
+## Slide 10 (6:43): The whole simulation is one loop
+
+And that's pretty much the whole program. It just does that over and over.
+
+It looks at every agent that's still right. It counts how many of its sources are wrong. If that's enough to reach q, that agent becomes wrong too. And then it does it again, until nothing changes anymore.
+
+In class this is called a linear threshold cascade. A cascade is basically a chain reaction, like dominoes.
+
+So that's how it works. Let's actually run it.
+
+## Slide 11 (7:16): Demo 1, no fact-checker
+
+**[The terminal video starts by itself.]**
+
+Okay, so this is the program running. I'm giving it the AuraScan file. The agent that reads the studies is called LitRetriever, and I'm saying that's the one that got it wrong. I set q to 0.25, so everybody here believes stuff pretty easily. And there's no fact-checker yet.
+
+Each line here is one step. So first it's just that one agent. Then one more. Then one more. It doesn't look that bad so far.
+
+But then look at step four. Three of them go wrong at the same time.
+
+And at the end, 8 out of 12 agents have the wrong info. And that's from one mistake.
+
+## Slide 12 (8:01): Watching it spread
+
+**[The video starts by itself.]**
+
+Here's the same thing, but you can actually see it. The dark red one is where the mistake starts.
+
+So first it goes to the summary. That one reads from four agents, and since q is 0.25, one bad one is enough.
+
+Then it gets saved. Then the grade is wrong. And look at how many arrows are coming out of the grade.
+
+**[Wait for the three to turn red.]**
+
+Yeah, so there it goes. The body effects, the personal advice, and the product page, all at once.
+
+And then the articles.
+
+So that took five steps. And the shortest path from the first agent to the last one is also five arrows.
+
+Also, look at these four on the left. They're totally fine. That's because they don't read from anybody who's wrong. The mistake can only go the way the arrows go. That's about to matter.
+
+## Slide 13 (8:59): The sensible guess
+
+Okay, so back to the question. We get one fact-checker. Where do we put it?
+
+I think the normal guess is, put it on the agent that the most other agents read from. That's called a hub. It's like the popular kid at school. If the popular kid doesn't spread the rumor, then the rumor probably dies, right?
+
+In our network, that's IngredientParser. It has six arrows coming out, which is the most out of anybody. In class we'd say it has the highest out-degree.
+
+So take a guess. We had 8 agents go wrong before. If we protect this one, how many do we save?
+
+**[Pause for two seconds.]**
+
+## Slide 14 (9:44): Demo 2, guard the hub
+
+**[The terminal video starts by itself.]**
+
+So it's the same mistake and the same network. The only thing I changed is I told it to protect the biggest hub. And you can see right here, it picked IngredientParser.
+
+And this is looking kind of familiar.
+
+And it's 8 out of 12 again.
+
+**[Pause.]**
+
+So we didn't save anybody. We used our one fact-checker and nothing changed.
+
+## Slide 15 (10:11): Why the hub did nothing
+
+**[The video starts by itself.]**
+
+Here they are next to each other. On the left there's no fact-checker. On the right, the blue one is protected. See if you can spot a difference.
+
+There isn't one. The mistake starts here, and the blue one is back here, before it. So the wrong info never even goes through it.
+
+It's like if there's a fire in the kitchen, and you put the firefighter outside by the mailbox. There's nothing wrong with the firefighter. They're just in the wrong spot.
+
+## Slide 16 (10:45): Demo 3, guard the middle
+
+**[The terminal video starts by itself.]**
+
+So let's try something else. Instead of asking who has the most connections, let's ask who's in the middle of everything.
+
+Think about a bridge in a city. Maybe it's not the biggest road, but everybody has to drive over it to get to the other side. In class that's called betweenness. It's how often you're on the shortest path between other people.
+
+So I tell the program to use that, and now it picks a different agent. It picks GradeEngine, the one that does the grade.
+
+And look, this time it stops. It's only 3 out of 12.
+
+## Slide 17 (11:26): The shield works
+
+**[The video starts by itself.]**
+
+Here's that one next to the first one. At the start they look the same.
+
+But now watch the blue one.
+
+**[Wait for the left side to spread.]**
+
+On the left, it goes everywhere. On the right, it gets to the blue one and it just stops. So the product page is fine, the personal advice is fine, and the articles are fine.
+
+And we still only used one fact-checker. All we did was move it, and we went from 8 down to 3.
+
+So that's the answer, right? Put it in the middle.
+
+**[Pause.]**
+
+## Slide 18 (12:05): What if a different source is wrong?
+
+Well, not really.
+
+Because every time I ran this, the mistake started in the same place. And in real life you don't get to pick who messes up.
+
+So let's leave the fact-checker where it is, since that worked, and just start the mistake somewhere else.
+
+## Slide 19 (12:24): Demo 4, same guard, different mistake
+
+**[The terminal video starts by itself.]**
+
+So now the one that's wrong is RegRetriever. That's the agent that looks up what the government regulators say. It's pretty similar to the last one, it just looks in a different place.
+
+And GradeEngine is still protected, you can see it right there.
+
+And we get 7 out of 12. And it only took two steps this time.
+
+So the thing that just worked doesn't work anymore.
+
+## Slide 20 (12:53): Going around the shield
+
+**[The video starts by itself.]**
+
+Let's look at it. This one goes fast.
+
+First step, three of them go wrong right away. Second step, three more.
+
+And look at the blue one. It's still fine. The fact-checker did its job. The wrong info just went around it.
+
+**[Let the last picture sit.]**
+
+## Slide 21 (13:14): The side door
+
+So here's how that happened. Look at the red arrows.
+
+RegRetriever doesn't only send its info to the grade. It also sends it straight to the body effects, and straight to the articles. And from the body effects, it gets to the personal advice and the product page.
+
+So it's like we locked the front door, but the side door was open.
+
+And the first agent, the one that reads studies, only has one arrow coming out. It didn't have a side door. That's why it looked like we had it all figured out before.
+
+## Slide 22 (13:53): The best guard depends on where the error starts
+
+So here's everything together. Lower is better.
+
+The red bars are the first mistake. With no fact-checker it's 8. With the hub it's still 8. PageRank, which is what Google started with, picks the very last agent, so it only saves that one. And betweenness gets it down to 3.
+
+The gray bars are the second mistake. And nothing really works. You can put the one fact-checker on any of the other 11 agents, and you still get at least 7.
+
+I also ran it 24 times with the mistake starting in random spots. Betweenness still did better than the hub, but not by a lot. It was about 43 percent of the agents going wrong, compared to 49.
+
+So putting it in the middle is a good choice. It just doesn't work every time.
+
+## Slide 23 (14:49): Two guards
+
+So what if we get two fact-checkers? Then we can cover the side door too.
+
+If we protect GradeEngine, and also OrganMapper, which is the body effects one, it goes from 7 down to 4. So now the product page is fine, and the personal advice is fine.
+
+The articles are still wrong, because they read straight from RegRetriever. So it's not perfect, but at least we can see exactly why.
+
+## Slide 24 (15:18): Two wider tests
+
+Here are two more tests, really quick.
+
+On the left, these are random networks with 200 agents. I kept raising q, so they get harder and harder to convince. And around 0.3, it just drops. It goes from a lot of agents being wrong to almost none.
+
+On the right, I tried 20 reviewers instead of one. If they can see what everybody else said, they start copying each other. It's like when you pick a restaurant because there's a line outside. In class that's called an information cascade. That group got it right 70 percent of the time. But when they couldn't see each other's answers, they got it right 81 percent of the time. And it's the same reviewers.
+
+## Slide 25 (16:08): What I tested, and what's missing
+
+So how much should you trust this? The program has 22 tests and they all pass. Some of those are examples straight from lecture.
+
+But it's still a simple model. An agent is either totally right or totally wrong, and real AI can be somewhere in between. Also, nobody ever catches their own mistake and fixes it. And the network is a simpler version of my real app.
+
+If I kept working on this, I'd make some sources count more than others, because a government agency should probably count more than one random study. I'd let agents fix their mistakes, and I'd use real data to pick q.
+
+## Slide 26 (16:52): Check which way the arrows point
+
+So, going back to the telephone game. If you could put one really good listener in that line, it wouldn't matter if they're the most popular kid. If they're sitting before the kid who messes up, they can't help. You want them after that kid, and before the end of the line.
+
+And it's the same thing with these AI agents. When something goes wrong, it's easy to just look at the biggest one and protect that. But first, look at which way the arrows go, and check if there's a way around.
+
+That's my project. Thanks for watching.

@@ -2,6 +2,8 @@
 
 **CECS 427: Dynamic Networks**: Individual Project by **Armin Rad**
 
+**Video presentation (16 min):** https://youtu.be/49tECjwCdB4
+
 Modern software workflows increasingly chain specialized automated agents together: scanners ingest raw inputs, parsers extract structure, retrievers pull external sources, synthesizers write into a shared cache, and downstream graders and UI surfaces consume those outputs. When one upstream agent produces a false or over-confident claim (a hallucination), downstream agents that rely on it can adopt the error and pass it all the way to the user.
 
 **AgentNet** models these multi-agent workflows as **directed networks** and analyzes error propagation using core CECS 427 Dynamic Networks models: directed paths and BFS, strong and weak ties, local bridges, Girvan–Newman community partitioning, bow-tie SCC decomposition, HITS and PageRank link analysis, networked coordination games, linear threshold cascades, sequential information cascades (herding), and **step-by-step Matplotlib `FuncAnimation` cascade visualizations**.
@@ -10,7 +12,7 @@ Modern software workflows increasingly chain specialized automated agents togeth
 
 ## Primary Case Study: AuraScan's 12-Agent Evidence Workflow
 
-To test AgentNet on a real architecture I know firsthand, I modeled the high-level conceptual pipeline of **AuraScan** (a consumer product barcode and ingredient-label scanner that produces cited ingredient risk cards, organ-impact views, personalized fit checks, and category summaries) as a 12-agent, 29-edge directed network in [data/aurascan_workflow.csv](file:///Users/arminrad/Desktop/CECS427-Project/data/aurascan_workflow.csv). Each edge `u -> v` means **agent `v` reads agent `u`'s output**.
+To test AgentNet on a real architecture I know firsthand, I modeled the high-level conceptual pipeline of **AuraScan** (a consumer product barcode and ingredient-label scanner that produces cited ingredient risk cards, organ-impact views, personalized fit checks, and category summaries) as a 12-agent, 29-edge directed network in [data/aurascan_workflow.csv](data/aurascan_workflow.csv). Each edge `u -> v` means **agent `v` reads agent `u`'s output**.
 
 ### Who Reads Whom, and Why
 
@@ -33,12 +35,12 @@ Structurally, AuraScan's workflow forms a classic **bow-tie** (`IN = 6`, `SCC co
 
 ---
 
-## Own Experiment: Prediction vs. Result
+## Own Experiment: Hypothesis vs. Result
 
-### Question & Hypothesis (Written Before Running)
+### Question and Hypothesis
 Suppose `LitRetriever` hallucinates a false claim at threshold `q = 0.25` (payoffs `a = 3, b = 1`, meaning an agent adopts the claim if at least 1 of 4 sources reports it). With a budget of **1 fact-checking verifier**, which network centrality heuristic will contain the cascade best?
 
-- **Prediction:** On the 19-agent `research_team.csv` baseline and 200-agent Barabási–Albert networks, **out-degree** and **HITS hub** consistently beat betweenness and PageRank because hubs feed the most readers. I predicted **out-degree / HITS hub** would again be the top heuristic on AuraScan's workflow, while **betweenness** would trail behind.
+- **Hypothesis:** On the 19-agent `research_team.csv` baseline and 200-agent Barabási–Albert networks, **out-degree** and **HITS hub** consistently beat betweenness and PageRank because hubs feed the most readers. The hypothesis was that **out-degree / HITS hub** would again be the top heuristic on AuraScan's workflow, while **betweenness** would trail behind.
 
 ### Actual Results
 
@@ -49,18 +51,23 @@ Suppose `LitRetriever` hallucinates a false claim at threshold `q = 0.25` (payof
 | `LitRetriever` seed, 1 verifier by **degree** or **HITS hub** | `IngredientParser` | **8/12 (66.7%)** | 5 | **Failed completely**: zero reduction |
 | `LitRetriever` seed, 1 verifier by **PageRank** | `ContentHub` | **7/12 (58.3%)** | 4 | Too late: downstream sink |
 | `LitRetriever` seed, 1 verifier by **HITS authority** | `ProductCard` | **7/12 (58.3%)** | 5 | Too late: still hits `ContentHub` |
-| `LitRetriever` seed, 1 verifier by **betweenness** | `GradeEngine` | **3/12 (25.0%)** | 2 | **Best heuristic**: saves all 4 user surfaces |
+| `LitRetriever` seed, 1 verifier by **betweenness** | `GradeEngine` | **3/12 (25.0%)** | 2 | **Best heuristic**: keeps all 3 `OUT` agents clean |
 | `LitRetriever` seed, 1 verifier by **greedy** | `EvidenceSynth` | **1/12 (8.3%)** | 0 | Upper bound: guards the sole local bridge |
-| `ResearchCache` seed (stale cache), no verifiers | - | **6/12 (50.0%)** | 3 | Reaches all user surfaces |
+| `RegRetriever` seed, 1 verifier by **betweenness** | `GradeEngine` | **7/12 (58.3%)** | 2 | **Bypassed** through `OrganMapper` and `ContentHub` |
+| `RegRetriever` seed, 2 verifiers chosen by hand | `GradeEngine`, `OrganMapper` | **4/12 (33.3%)** | 2 | `ContentHub` still infected |
+| `ResearchCache` seed (stale cache), no verifiers | - | **6/12 (50.0%)** | 3 | Reaches all 3 `OUT` agents |
 | `ResearchCache` seed, 1 verifier by **degree / hub** | `IngredientParser` | **6/12 (50.0%)** | 3 | **Failed completely** |
 | `ResearchCache` seed, 1 verifier by **betweenness** | `GradeEngine` | **1/12 (8.3%)** | 0 | **Matches greedy**: stops cache poisoning cold |
 
-### Why My Prediction Was Wrong
-My prediction failed because **network topology matters as much as node degree**:
+### Why the Hypothesis Was Wrong
+The hypothesis failed because **network topology matters as much as node degree**:
 1. On `research_team.csv`, every node belongs to a single giant strongly connected component (`SCC = 19, IN = 0, OUT = 0`), so verifying a high out-degree hub cuts feedback loops everywhere.
 2. AuraScan is a **directed bow-tie pipeline** (`IN -> SCC -> OUT`). Its top out-degree and HITS hub node is `IngredientParser` (out-degree `6`, hub score `0.155`), which sits **upstream** of `LitRetriever` and `ResearchCache`. Verifying it intercepts nothing once retrieval or cache contamination begins.
 3. PageRank (`ContentHub`, `0.595`) and HITS authority (`ProductCard`, `0.144`) fail for the opposite reason: they concentrate in the `OUT` component, *after* the false claim has already corrupted grading and organ mapping.
-4. **Betweenness centrality** targets the true directed chokepoint: `GradeEngine` inside the `SCC` core: cutting the `LitRetriever` cascade from `8/12` down to `3/12` (protecting every user-facing surface) and cutting stale-cache poisoning from `6/12` to `1/12`. Across 24 random-seed trials with `k = 1` verifier, betweenness remained the #1 heuristic (`43.4%` mean adopters vs. `49.3%` for degree/hub and `57.6%` with no defense). Only at `k = 2` verifiers does HITS hub overtake betweenness (`32.6%` vs. `38.9%`), because the second-ranked hub is `GradeEngine` itself.
+4. **Betweenness centrality** targets the true directed chokepoint: `GradeEngine` inside the `SCC` core: cutting the `LitRetriever` cascade from `8/12` down to `3/12` (keeping all 3 `OUT` agents clean) and cutting stale-cache poisoning from `6/12` to `1/12`. Across 24 random-seed trials with `k = 1` verifier, betweenness remained the #1 heuristic (`43.4%` mean adopters vs. `49.3%` for degree/hub and `57.6%` with no defense). Only at `k = 2` verifiers does HITS hub overtake betweenness (`32.6%` vs. `38.9%`), because the second-ranked hub is `GradeEngine` itself.
+
+### The Best Guard Depends on the Seed
+If `RegRetriever` is the agent that errs, `GradeEngine` no longer protects the output: `OrganMapper` and `ContentHub` read `RegRetriever` directly. No single verifier gets below `7/12`. These results come from one 12-agent model, so they are not a general rule for every pipeline.
 
 ---
 
@@ -184,6 +191,10 @@ CECS427-Project/
   sweep_topologies.py    threshold sweep across 200-agent ER, BA, and WS networks
   run_experiments.sh     end-to-end reproduction script for all results and animations
   results/               generated figures and MP4/GIF video animations
+  docs/Presentation_Slides.pptx  slide deck with embedded demo videos
+  docs/slides/           browser version of the deck, its videos, and the build scripts
+  docs/Presentation_Script.md  spoken script, one section per slide
+  docs/build_report.py   builds the report PDF (needs reportlab)
   docs/AgentNet_Report.pdf  two-page CECS 427 project report (with title page and references)
 ```
 
@@ -208,3 +219,7 @@ CECS427-Project/
 ## Author Contributions
 
 - **Armin Rad** (individual project): problem formulation, AuraScan 12-agent workflow design, graph/link-analysis/cascade/herding/defense engine, Matplotlib `FuncAnimation` animations, CLI, 22 unit tests, prediction-vs-result experiments, documentation, report, and presentation.
+
+## AI Assistance
+
+Generative AI tools (Google Antigravity, Claude Code) assisted with the report, README, slides, demo clips, presentation script, and video editing and captions.
