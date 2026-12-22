@@ -4,267 +4,216 @@
 **Presenter:** Armin Rad  
 **Course:** CECS 427: Dynamic Networks  
 **Target Runtime:** 15–17 minutes  
-**Style Notes:** Plain, conversational English first. Every technical term is earned through a simple visual or analogy first, followed by an explicit **`[CLASS CONNECTION]`** beat naming the exact CECS 427 concept.
+**Narrative Spine:** Puts the viewer directly in Armin's shoes building **AuraScan**, breaking the **1 Big Hook Question** into **6 Chapters**—each split into **3 short, punchy sub-chapters** (zero walls of text).
 
 ---
 
-## Story Architecture (1 Big Hook → 6 Linked Questions)
+## OPENING HOOK (0:00 – 1:20) — *Put Yourself in My Shoes*
 
-| Section | Time | Question Being Answered | Main Visual / Asset |
-|---|---:|---|---|
-| **Hook** | 0:00 – 1:15 | **The Big Question:** If one AI agent makes something up, why does guarding the most connected node save *nobody*—and where should your one fact-checker actually go? | Talking head + bold graphic |
-| **Ch. 1** | 1:15 – 3:15 | Why is an AI hallucination a *network* problem instead of a single-prompt problem? | AuraScan 12-agent map (`results/aurascan_noverif.png`) |
-| **Ch. 2** | 3:15 – 5:15 | How does one single agent actually decide whether to believe a lie? | **Animation 2:** `results/anim_agent_decision.mp4` |
-| **Ch. 3** | 5:15 – 7:45 | Once one agent lies, how far—and how fast—does it spread through the whole product? | **Animation 1:** `results/anim_aurascan_cascade.mp4` |
-| **Ch. 4** | 7:45 – 11:30 | You only get ONE fact-checker. Where do you put it—and why was my own prediction dead wrong? | **Live Terminal Demo** + **Animation 3:** `results/anim_before_after.mp4` + `results/aurascan_compare_k1.png` |
-| **Ch. 5** | 11:30 – 13:45 | Is this just a quirk of my app—or a universal rule of networks? | `results/s4_sweep.png`, `results/s5_compare_ba.png`, `results/s6_herding.png` |
-| **Ch. 6** | 13:45 – 16:00 | So how do you build AI systems that don't collapse—and where does this model fall short? | 3 simple rules + limitations + Hook callback |
+### 0.1 The 2 AM AuraScan Bug
+**[VISUAL — SLIDE 1: Talking head + quick mock-up of a phone scanning a barcode, then a red warning flag rippling across 4 screens.]**
+> "Put yourself in my shoes for thirty seconds.
+>
+> For the past few months I've been building **AuraScan**—an app where you scan a product barcode or ingredient label, and behind the scenes a team of automated AI modules reads scientific sources, grades each ingredient, maps body-organ impacts, and gives you a personalized verdict.
+>
+> One night I caught a single wrong claim slip into one upstream research step. Within seconds, that one mistake showed up on the ingredient card, the organ map, the personalized health verdict, *and* our public comparison pages."
+
+### 0.2 The Real Engineering Constraint
+**[VISUAL: Budget icon — 1 blue Verifier Shield hovering over a 12-node network.]**
+> "My first instinct was: *just fact-check every single step!*
+>
+> Except in a real product, deep fact-checking costs real latency and real money. You can't stall a barcode scan for thirty seconds checking all twelve modules. Suppose you only have budget to put **one** strict fact-checking verifier into the pipeline.
+>
+> Which module do you guard?"
+
+### 0.3 The Big Hook Question
+**[VISUAL: Bold dark card — biggest hub gets a shield while a red wave flows straight past it.]**
+> "Almost everyone—including me—immediately says: **guard the biggest hub.** Protect the single most connected module in the system.
+>
+> Except when I actually tested that on AuraScan's workflow... guarding the biggest hub saved **zero agents.** Literally not one.
+>
+> So here is the big question we're going to solve together:
+> **When one AI agent hallucinates inside a real product like AuraScan, why does protecting the biggest hub completely fail—and where should you actually put your one fact-checker instead?**"
 
 ---
 
-## OPENING HOOK (0:00 – 1:15)
+## CHAPTER 1 (1:20 – 3:20)
+### Question 1: *"Why is an AuraScan hallucination a network problem, not a prompt problem?"*
 
-**[VISUAL: Talking head, clean energy. Quick graphic: a network where the biggest hub lights up with a shield.]**
+### 1.1 From One Chatbot to a 12-Agent Relay Race
+**[VISUAL — SLIDE 2: Cut from 1 chatbot icon to AuraScan's 12-agent map (`results/aurascan_noverif.png`).]**
+> "When most people hear 'AI hallucination,' they think of one chatbot giving one bad reply. You tweak one prompt and move on.
+>
+> In AuraScan, one barcode scan isn't one prompt—it's a **12-module relay race**. Each module reads the outputs of earlier modules and passes its result downstream.
+>
+> That means a single bad claim can cascade across the whole product. To study it, I built **AgentNet**, a Python tool that models any multi-agent workflow as a network."
 
-> "Imagine you're trying to stop a rumor—or a virus, or a bad piece of data—from spreading through a network. And you only have enough budget to put a security guard on **one single node.**
+### 1.2 Mapping Who Reads Whom (and Why)
+**[VISUAL: Highlight left → middle → right across the 12 nodes.]**
+> **`[CLASS CONNECTION — Directed Graphs]`**  
+> *"In CECS 427 terms, this is a **directed graph**: 12 nodes (agents) and 29 directed edges, where `u → v` means agent `v` reads agent `u`'s output."*
 >
-> Which one do you pick?
->
-> Almost everyone instantly says: **guard the biggest hub.** Protect the node with the most connections. It feels completely obvious.
->
-> Except today, I'm going to show you a real multi-agent AI pipeline where guarding the single most connected node in the entire network saves... **zero agents.** Literally not one. The error still hits every single user-facing screen.
->
-> And that's the big question this whole video is trying to answer:
->
-> **When one AI agent hallucinates a false fact inside a real software product, why does protecting the biggest hub completely fail—and where should you actually put your fact-checker instead?**
->
-> To figure this out, we're going to ask six smaller questions, one by one—and each answer is going to unlock the next piece of the puzzle."
+> Trace it left to right in plain English:
+> - **Left (`IN`, 6 nodes):** `LabelScanner` reads the barcode → `IngredientParser` splits the ingredients → three separate retrievers (`RegRetriever`, `LitRetriever`, `InstRetriever`) pull regulator lists, papers, and medical monographs → all four feed `EvidenceSynth`.
+> - **Middle (`Core`, 3 nodes):** `EvidenceSynth` writes to `ResearchCache`, which loops back and forth with `GradeEngine` and `OrganMapper`.
+> - **Right (`OUT`, 3 nodes):** Those graded outputs feed the screens users actually see: `Personalizer`, `ProductCard`, and `ContentHub`.
 
----
-
-## CHAPTER 1 (1:15 – 3:15)
-### Question 1: *"Why is an AI hallucination a network problem, not just a chatbot problem?"*
-
-**[VISUAL: Cut from a simple "1 user ↔ 1 chatbot" icon to a connected web of 12 boxes.]**
-
-> "When most people hear 'AI hallucination,' they picture one chatbot confidently inventing a fake fact in a chat window. Annoying—but contained to one message.
+### 1.3 The Hidden Shape Inside AuraScan
+**[VISUAL: Circle the 3 bow-tie zones and pulse the single dashed arrow `EvidenceSynth → ResearchCache`.]**
+> **`[CLASS CONNECTION — Bow-Tie & Local Bridge]`**  
+> *"Without trying to force it, my real app formed Broder's **bow-tie** from our Link Analysis lecture: **IN (6) → SCC Core (3) → OUT (3).**"*
 >
-> Modern AI products don't look like that anymore. I know because I've been building one called **AuraScan**—an app where you scan a product barcode or ingredient label, and behind the scenes, a chain of automated modules turns that raw label into cited ingredient safety cards, organ-impact breakdowns, and personalized diet checks.
+> "And look right here between `EvidenceSynth` and `ResearchCache`: those two nodes share zero neighbors in common.
 >
-> Notice what just happened: it's no longer one brain. It's a **relay race of agents**, where each agent reads the output of earlier agents and hands its answer to the next one. If an early runner drops the baton—invents a false claim—the rest of the team can pass that false claim all the way to the user.
+> **`[CLASS CONNECTION — Strong & Weak Ties]`**  
+> *"That makes **neighborhood overlap = 0**—our graph's **only local bridge**."*
 >
-> That's why I built **AgentNet**: a Python tool that turns any multi-agent workflow into a **network** we can measure, simulate, and animate."
-
-**[VISUAL: Show the 12-agent AuraScan graph layout left-to-right.]**
-
-> "Here is AuraScan's high-level workflow mapped out as **12 nodes and 29 directed arrows** (`data/aurascan_workflow.csv`):"
->
-> **`[CLASS CONNECTION — Graphs]`**  
-> *"In CECS 427 terms, this is a **directed graph**: each node is an agent, and an arrow `u → v` means agent `v` reads agent `u`'s output. So the arrows point in the direction information—and mistakes—flow."*
->
-> "Let's trace it left to right in plain English:
-> 1. **`LabelScanner`** scans the product and sends the raw label to **`IngredientParser`**, which splits out the ingredient list.
-> 2. **`IngredientParser`** sends those ingredients to three separate research helpers: **`RegRetriever`** (official regulator lists), **`LitRetriever`** (scientific papers), and **`InstRetriever`** (medical institutions).
-> 3. All four feed **`EvidenceSynth`**, which summarizes the evidence into one structured card and saves it into **`ResearchCache`**.
-> 4. In the middle sits **`GradeEngine`**, which turns cached evidence, regulator rules, and label context into a risk grade—and shares updates back and forth with **`ResearchCache`** and **`OrganMapper`**.
-> 5. On the far right are the things users actually see: **`Personalizer`**, **`ProductCard`**, and **`ContentHub`** (rankings and articles).
->
-> Now pause and look at the *shape* of this map."
-
-**[VISUAL: Highlight the 3 zones: left 6 nodes = IN, middle 3 nodes = Core loop, right 3 nodes = OUT, and circle the single dashed bridge between `EvidenceSynth` and `ResearchCache`.]**
-
-> **`[CLASS CONNECTION — Bow-Tie & Strong/Weak Ties]`**  
-> *"Without trying to force it, this real pipeline naturally forms the **bow-tie structure** we learned in our Link Analysis lecture (Broder et al.): **6 nodes in IN** feeding **3 tightly looping nodes in the Strongly Connected Component (SCC) core**, feeding **3 nodes in OUT**. And notice the single arrow from `EvidenceSynth` to `ResearchCache`: its endpoints share zero neighbors in common, which makes **neighborhood overlap = 0**—our graph's **only local bridge** from the Strong and Weak Ties lecture."*
->
-> "Keep your eyes on that bridge. Because now we need to answer Question 2: if one of those retrievers makes up a false claim, why would the next agent even believe it?"
+> Keep your eyes on that bridge. Next question: if one retriever makes something up, why would `EvidenceSynth` even believe it?"
 
 ---
 
-## CHAPTER 2 (3:15 – 5:15)
-### Question 2: *"How does a single agent decide whether to believe a false claim?"*
+## CHAPTER 2 (3:20 – 5:20)
+### Question 2: *"How does one AuraScan agent decide whether to believe a false claim?"*
 
-**[VISUAL: Simple metaphor graphic — 4 friends texting you a rumor, you decide whether to repeat it.]**
+### 2.1 The Group-Chat Rumor Intuition
+**[VISUAL — SLIDE 3: Simple 4-friend rumor icon.]**
+> "Think about a group chat with four friends. If one friend sends a wild claim and the other three don't back it up, you probably ignore it.
+>
+> Once two of your four friends say the exact same thing, you start thinking: *wait, maybe this is real.*
+>
+> An aggregator agent like AuraScan's `EvidenceSynth` reading four upstream sources behaves the exact same way."
 
-> "Think about how rumors work in a group chat. If one friend tells you something wild and three other friends say nothing, you might ignore it. If two or three friends all say the same thing, you start thinking, *okay, maybe this is real.*
+### 2.2 The Threshold Formula from Class
+**[VISUAL: Clean payoff formula card: `q = b / (a + b)`.]**
+> **`[CLASS CONNECTION — Coordination Game & Linear Threshold]`**  
+> *"In CECS 427, we model each reading link as a **coordination game**: payoff **`a`** if both agents accept the false claim (A), payoff **`b`** if both reject it (B), and `0` on a mismatch. An agent flips from B to A the moment its fraction of infected sources **`p`** reaches **`q = b / (a + b)`**."*
 >
-> Agents reading multiple upstream inputs behave the exact same way."
+> "In everyday words, **`q` is skepticism**:
+> - `q = 0.50` means an agent demands at least half its sources to agree.
+> - `q = 0.25` (`a = 3, b = 1`) means it's trusting—just **1 out of 4** bad sources is enough to flip it."
 
-> **`[CLASS CONNECTION — Networked Coordination Games & Linear Threshold]`**  
-> *"In CECS 427, we formalize this with a **coordination game** on every link. Accepting the false claim is behavior **A** (payoff **`a`** if both agents agree on A); rejecting it is behavior **B** (payoff **`b`** if both agree on B). Doing the payoff math gives the **threshold formula**:*
+### 2.3 Watching `EvidenceSynth` Decide Live
+**[PLAY ANIMATION — SLIDE 3: `results/anim_agent_decision.mp4`]**
+> "I wrote a Matplotlib `FuncAnimation` visualizer in AgentNet (`python3 -m agentnet decide`) so you can watch `EvidenceSynth` decide frame by frame at `q = 0.50`:
+> - **0 of 4 red:** `p = 0.00` — stays green.
+> - **1 of 4 red (`LitRetriever`):** `p = 0.25 < 0.50` — holds firm!
+> - **2 of 4 red (`RegRetriever`):** `p = 0.50 >= q` — bar hits the dashed line, and `EvidenceSynth` flips **RED**.
 >
-> **`q = b / (a + b)`**
->
-> *An agent switches from B to A the moment at least a fraction **`q`** of its upstream sources have switched to A."*
->
-> "In plain English, **`q` is just skepticism**:
-> - Low `q` (like `0.25`) means the agent is gullible—if just 1 out of 4 sources says something, it believes it.
-> - High `q` (like `0.50`) means it wants at least half its sources to agree.
->
-> Let's actually watch **one real agent from AuraScan**—`EvidenceSynth`—make this decision live."
-
-**[PLAY ANIMATION 2: `results/anim_agent_decision.mp4` — pause briefly if needed, narrate over frames]**
-
-> "I built a Matplotlib `FuncAnimation` mode right into AgentNet (`python3 -m agentnet decide`) so you can literally see the math happen.
-> - On the left are the **four real sources** feeding `EvidenceSynth`: `LitRetriever`, `RegRetriever`, `InstRetriever`, and `IngredientParser`.
-> - On the right is the fraction of bad sources `p`, climbing toward the dashed line at **`q = 0.50`**.
-> - **Zero red sources:** `p = 0.00`. `EvidenceSynth` stays green.
-> - **One red source** (`LitRetriever` hallucinates): `p = 1/4 = 0.25`. Still below `0.50`—`EvidenceSynth` holds firm and rejects the lie.
-> - **Second red source:** `p = 2/4 = 0.50`. The bar hits the dashed line—and boom, `EvidenceSynth` flips **RED**.
->
-> Now here's the scary part: what if `EvidenceSynth` isn't skeptical at `0.50`, but trusting at **`q = 0.25`** (`a = 3, b = 1`)? Then **that very first red dot—`LitRetriever` alone—is already enough to flip it.**
->
-> Which leads straight to Question 3: once that first domino tips, how far does the wave go?"
+> Now imagine what happens in AuraScan when `EvidenceSynth` isn't skeptical at `0.50`, but trusting at `q = 0.25`: **that very first bad paper from `LitRetriever` already flips it.**"
 
 ---
 
-## CHAPTER 3 (5:15 – 7:45)
-### Question 3: *"Once one retriever hallucinates, how far—and how fast—does it spread?"*
+## CHAPTER 3 (5:20 – 7:45)
+### Question 3: *"Once one retriever hallucinates, how far—and how fast—does it wreck AuraScan?"*
 
-**[VISUAL: Quick beat showing `run_cascade` stepping synchronously through `history`.]**
+### 3.1 Stepping Through the Wave
+**[PLAY HERO ANIMATION — SLIDE 4: `results/anim_aurascan_cascade.mp4`]**
+> "AgentNet's `run_cascade` runs this linear threshold rule step by step and stores every newly flipped wave in `history`. My `animate` command loops straight through `history` and turns each wave bright red. Watch `LitRetriever` hallucinate at `q = 0.25`:
+> - **Step 0:** `LitRetriever` starts dark red (1/12).
+> - **Step 1:** `EvidenceSynth` flips (1/4 = 0.25).
+> - **Step 2:** The error crosses our **sole local bridge** into `ResearchCache`.
+> - **Step 3:** `GradeEngine` reads the poisoned cache and flips red.
+> - **Step 4:** Huge fan-out—`OrganMapper`, `Personalizer`, and `ProductCard` ALL flip at once.
+> - **Step 5:** `ContentHub` flips—**8 out of 12 agents (66.7%) infected!**"
 
-> "To see the full chain reaction, AgentNet runs the **linear threshold model** in discrete time steps: every step, every clean agent checks its sources, flips red if `p >= q`, and saves that wave into a list called `history`. Then my new `FuncAnimation` feature loops through `history` and turns those exact nodes red step by step.
->
-> Let's watch what happens when `LitRetriever` hallucinates at `q = 0.25` with zero fact-checkers."
+### 3.2 Why Five Steps—and Why Four Nodes Survived
+**[VISUAL: Point to the 4 clean white nodes on the left of Slide 4.]**
+> **`[CLASS CONNECTION — BFS & Blocking Cluster Theorem]`**  
+> *"Two CECS 427 results show up immediately: those 5 waves match the exact **BFS shortest contamination path** (5 hops from `LitRetriever` to `ContentHub`). And by our **Clusters Are the Only Obstacles** theorem, the 4 clean nodes on the left survive because their holdout source density is **`1.00 > 1 − q = 0.75`**."*
 
-**[PLAY ANIMATION 1 (THE HERO ANIMATION): `results/anim_aurascan_cascade.mp4`]**
-
-> *(Narrate cleanly as each wave lights up red)*:
+### 3.3 The Razor-Thin Tipping Point
+**[VISUAL: Callout stat — `q = 0.25 → 8/12` vs. `q = 0.30 → 1/12`.]**
+> "Here's what stunned me for AuraScan: nudge `q` up by just `0.05` (to `0.30`)—or keep 11 agents at `0.25` and raise **only** `EvidenceSynth` to `0.50`—and the whole cascade collapses from **8/12 down to 1/12** in zero steps (blocking cluster density `0.75 > 0.70`).
 >
-> - "**Step 0:** Only `LitRetriever` is dark red. One bad paper read.
-> - **Step 1:** `EvidenceSynth` reads 4 sources; 1 of 4 is red (`0.25 >= 0.25`), so it flips red.
-> - **Step 2:** The lie crosses our **one local bridge** into `ResearchCache`. Now a bad card is stored for reuse.
-> - **Step 3:** `GradeEngine` reads `ResearchCache`—and flips red. The ingredient's risk grade is now wrong.
-> - **Step 4:** The explosion. `OrganMapper`, `Personalizer`, and `ProductCard` ALL flip red in the same step—the user's live screen is now corrupted.
-> - **Step 5:** `ContentHub` flips red—now rankings and public summaries repeat the false claim.
->
-> Five steps. **8 out of 12 agents—two-thirds of the entire pipeline—infected by one single bad read.**"
-
-> **`[CLASS CONNECTION — BFS Layers & Blocking Clusters]`**  
-> *"Two CECS 427 results show up right on screen. First, those 5 waves match the exact **Breadth-First Search (BFS) shortest contamination path** of 5 hops from `LitRetriever` to `ContentHub`. Second, look at the 4 clean white nodes left behind on the left: our **Clusters Are the Only Obstacles** theorem says a cascade can only stop at a holdout cluster whose internal source density is strictly greater than `1 − q`. Here, those 4 clean agents only read each other, giving density **`1.00 > 0.75`**."*
->
-> "And check out how razor-thin the tipping point is: if we nudge skepticism `q` up by just `0.05`—from `0.25` to **`0.30`**—or even keep every other agent at `0.25` and raise **only** `EvidenceSynth` to `0.50`, the entire cascade dies on step zero: **1 out of 12 infected.** Just requiring 2 of 4 sources to agree creates a blocking cluster of density `0.75 > 0.70`.
->
-> Okay. But what if you *can't* make every agent skeptical without slowing everything down—what if you only have budget to put **one dedicated fact-checking verifier** into the network?
->
-> That brings us to the plot twist—Question 4."
+> One skeptical gate changes everything. Which brings us back to my 2 AM engineering constraint: if I only get **one fact-checker**, where do I put it?"
 
 ---
 
 ## CHAPTER 4 (7:45 – 11:30)
-### Question 4: *"You only get ONE fact-checker. Where do you put it—and why was my prediction dead wrong?"*
+### Question 4: *"I only get ONE fact-checker for AuraScan—why was my first instinct completely wrong?"*
 
-**[VISUAL: Talking head / split-screen setup of the prediction.]**
+### 4.1 My Prediction (Before Running the Code)
+**[VISUAL — SLIDE 5: Red Prediction Banner.]**
+> "Before testing AuraScan, I had already run AgentNet on a 19-agent cyclical team (`research_team.csv`) and 200-agent hub networks. On both, **out-degree** and **HITS hub** beat betweenness and PageRank.
+>
+> So I wrote down my prediction first: *guarding AuraScan's biggest hub (`out-degree` / `HITS hub`) will win again, and betweenness will lag behind.*"
 
-> "A **verifier** in AgentNet is a fact-checking agent that never switches to red—it acts like a firewall.
->
-> We learned several ways in CECS 427 to rank the 'most important' node in a network:
-> - **Out-degree** (who gets read by the most agents),
-> - **HITS hub** (who feeds the most important readers),
-> - **HITS authority** (who aggregates the most important sources),
-> - **Scaled PageRank** (where importance pools as you follow arrows),
-> - **Betweenness centrality** (who sits on the most shortest paths between everyone else), and
-> - **Greedy** (a simulation upper bound from Kempe, Kleinberg, and Tardos that cheats by knowing the seed).
->
-> **Here's the prediction I wrote down *before* running the experiment:**
-> Earlier, I tested a 19-agent cyclical research team (`research_team.csv`) and 200-agent hub networks—and **HITS hub and out-degree won.** So I predicted that on AuraScan, putting my one verifier on the highest **out-degree / HITS hub** node would win again, and **betweenness** would fall behind.
->
-> Let's run it live in the terminal right now—and watch my prediction completely blow up."
-
-**[VISUAL: Screen-recording / Live Terminal — large crisp font]**
+### 4.2 The Live Terminal Test (and Plot Twist!)
+**[VISUAL — SLIDE 5: Switch to Live Terminal with large font, run 5 commands (~75 sec).]**
 ```bash
-python3 -m agentnet rank --data data/aurascan_workflow.csv
-python3 -m agentnet simulate --data data/aurascan_workflow.csv --seeds LitRetriever --q 0.25 --verifiers 1 --strategy hub
-python3 -m agentnet simulate --data data/aurascan_workflow.csv --seeds LitRetriever --q 0.25 --verifiers 1 --strategy pagerank
-python3 -m agentnet simulate --data data/aurascan_workflow.csv --seeds LitRetriever --q 0.25 --verifiers 1 --strategy betweenness
-python3 -m agentnet simulate --data data/aurascan_workflow.csv --seeds LitRetriever --q 0.25 --verifiers 1 --strategy greedy
+A=data/aurascan_workflow.csv
+python3 -m agentnet rank --data $A
+python3 -m agentnet simulate --data $A --seeds LitRetriever --q 0.25 --verifiers 1 --strategy hub
+python3 -m agentnet simulate --data $A --seeds LitRetriever --q 0.25 --verifiers 1 --strategy pagerank
+python3 -m agentnet simulate --data $A --seeds LitRetriever --q 0.25 --verifiers 1 --strategy betweenness
+python3 -m agentnet simulate --data $A --seeds LitRetriever --q 0.25 --verifiers 1 --strategy greedy
 ```
+> "Look at that output. **My prediction completely blew up.**
+> - **Out-degree & HITS hub** picked **`IngredientParser`** (out-degree 6, #1 hub `0.155`) → **8/12 still infected. 0% saved!** Think of a highway: putting a tollbooth *behind* the on-ramp catches zero cars. `IngredientParser` sits **upstream** of `LitRetriever`.
+> - **PageRank** (`ContentHub`) and **HITS authority** (`ProductCard`) → **7/12 still infected.** That's putting a guard at the exit door *after* the building burned down.
+> - **Betweenness** picked **`GradeEngine`** inside the `SCC` core → **3/12 infected**, saving **all 4 user-facing screens!** And if a stale bug starts directly inside `ResearchCache`, hub still loses **6/12**, while betweenness on `GradeEngine` drops it to **1/12**, tying greedy!
+> - **Greedy** (the cheating upper bound that knows the seed) picked **`EvidenceSynth`**—our **sole local bridge**—stopping `LitRetriever` at **1/12**."
 
-> "Look at those numbers. **I was completely wrong.**
+### 4.3 Watching the Verifier Shield Block the Wave
+**[PLAY ANIMATION — SLIDE 6: `results/anim_before_after.mp4` + bottom chart `results/aurascan_compare_k1.png`.]**
+> "Watch them race side by side:
+> - Steps 0, 1, 2 look identical on both sides as the wave enters `ResearchCache`.
+> - Step 3: left side floods every user screen; right side **slams into the blue `GradeEngine` shield and freezes at `3/12 [BLOCKED!]`**.
 >
-> 1. **Out-degree and HITS hub** both picked **`IngredientParser`**—it has out-degree 6 and the #1 hub score (`0.155`). And how many agents got infected? **8 out of 12.** It didn't stop a single node! Why? Think of a highway: putting a tollbooth *behind* the on-ramp where traffic enters catches zero cars. `IngredientParser` sits **upstream** of `LitRetriever`!
-> 2. **PageRank** picked **`ContentHub`** (`0.595`), and **HITS authority** picked **`ProductCard`** (`0.144`). Result: **7 out of 12** still infected. Why? Because PageRank and authority pool at the very end of the bow-tie (`OUT`)—that's putting a guard at the exit door *after* the building is already on fire.
-> 3. **Betweenness centrality** crushed every other heuristic. It picked **`GradeEngine`** right inside the middle `SCC` chokepoint—slashing the spread from **8/12 down to 3/12**, and saving **every single user-facing screen.**
-> 4. Even crazier: what if the error starts inside **`ResearchCache`** itself—a stale cached card from an older version? Hub still loses **6 out of 12**; betweenness on `GradeEngine` drops it straight to **1 out of 12**, tying the cheating greedy algorithm!
-> 5. And what did **greedy** pick for `LitRetriever`? **`EvidenceSynth`**—the exact node guarding our **sole local bridge**—stopping the error at **1/12** before it ever enters the cache.
->
-> Watch this happen side by side."
-
-**[PLAY ANIMATION 3: `results/anim_before_after.mp4`]**
-
-> *(Narrate live)*:
->
-> "Left side: no verifier. Right side: one betweenness verifier on `GradeEngine`.
-> - Steps 0, 1, 2—both sides look identical as the red wave hits `ResearchCache`.
-> - Step 3—the left side explodes across `OrganMapper`, `Personalizer`, `ProductCard`, and `ContentHub`. The right side **slams right into the blue `GradeEngine` shield and freezes dead.** Every screen the user ever sees stays spotless."
-
-**[VISUAL: Show `results/aurascan_compare_k1.png` briefly]**
-
-> "And this wasn't a lucky seed: across 24 random-seed trials with 1 verifier, **betweenness** is #1 (`43.4%` mean adopters vs. `49.3%` for hub/degree). Only when you pay for a **second** verifier (`k = 2`) does HITS hub pull ahead (`32.6%` vs. `38.9%`)—and *why*? Because `GradeEngine` is the #2 HITS hub! With two guards, you finally protect both the upstream fan-out *and* the core bottleneck.
->
-> Which raises Question 5: is this just a weird quirk of my 12-agent app, or does this connect to bigger network laws?"
+> Across **24 random seeds**, betweenness is #1 for 1 verifier (`43.4%` vs. `49.3%` for hub). Only when I pay for a **2nd** verifier (`k = 2`) does hub catch up (`32.6%` vs. `38.9%`)—because `GradeEngine` is the #2 HITS hub!"
 
 ---
 
 ## CHAPTER 5 (11:30 – 13:45)
-### Question 5: *"Is this just AuraScan—or a universal rule of multi-agent networks?"*
+### Question 5: *"Is this just a quirk of AuraScan—or a universal law of multi-agent networks?"*
 
-**[VISUAL: Show `results/s4_sweep.png` (200-agent ER, BA, WS sweep) alongside `results/s5_compare_ba.png`.]**
-
-> "To check whether these patterns hold at scale, I ran AgentNet on **200-agent random networks** across the three classic models from class:"
-
+### 5.1 Zooming Out to 200-Agent Networks
+**[VISUAL — SLIDE 7: `results/s4_sweep.png` (left) + `results/s5_compare_ba.png` (right).]**
 > **`[CLASS CONNECTION — Random Networks: ER, BA, WS]`**  
-> *"**Erdős–Rényi** (pure random links), **Barabási–Albert** (hub-heavy networks), and **Watts–Strogatz** (tightly clustered local teams with a few shortcuts)."*
+> *"To test if this generalizes, I ran 200-agent **Erdős–Rényi** (random), **Barabási–Albert** (hub-heavy), and **Watts–Strogatz** (clustered teams) networks."*
 >
-> "Look at that cliff in `s4_sweep.png`: all three networks tip around **`q ≈ 0.30`**. On clustered Watts–Strogatz teams, infection stays flat at **94%** up to `q = 0.25`, then plummets straight to **2%** at `q = 0.35`. Tight clusters act like amplifiers below the threshold, and like firebreaks above it.
->
-> And on hub-heavy Barabási–Albert networks (`k = 10` verifiers), **HITS hub (25.5%) beats betweenness (30.1%).** That completes the puzzle of why my prediction failed earlier: **symmetrical, looping hub networks reward hub defense; directed bow-tie pipelines reward bottleneck defense.**
->
-> Now there's one more trap from CECS 427 that almost everyone falls into when trying to fix AI errors."
+> "All three hit a cliff near **`q ≈ 0.30`**. Clustered Watts–Strogatz teams stay **94% infected** up to `0.25`, then plummet to **2%** at `0.35`. Clusters amplify lies below `q`, and act as firebreaks above `q`."
 
-**[VISUAL: Show `results/s6_herding.png` + quick metaphor of 20 people picking a restaurant in a line.]**
-
-> "People often say: *'Easy—just add 20 AI reviewer agents in a row and let each one check the claim!'*
+### 5.2 Why My Prediction Worked on BA, But Failed on AuraScan
+**[VISUAL: Point to `results/s5_compare_ba.png` on Slide 7.]**
+> "Look at the right chart: on 200-agent hub-heavy BA networks (`k = 10` verifiers), **HITS hub (`25.5%`) beats betweenness (`30.1%`).**
 >
-> Sounds smart, right? Except what if each reviewer sees the earlier reviewers' verdicts before giving its own?"
+> That resolves the entire mystery: **symmetrical, looping networks reward hub defense; directed bow-tie pipelines like AuraScan reward bottleneck defense.**"
 
-> **`[CLASS CONNECTION — Information Cascades / Herding & Bayes' Rule]`**  
-> *"This is the exact **Information Cascades** urn model from lecture. Each of 20 reviewers runs a private check that's 60% accurate. Using **Bayes' rule**, the moment inferred 'accepts' beat 'rejects' by **2**, it becomes mathematically rational for every later reviewer to ignore its own check and copy the line."*
+### 5.3 The 20-Reviewer Trap (Why More AI Agents Can Make Things Worse)
+**[VISUAL — SLIDE 8: `results/s6_herding.png`.]**
+> "One last trap I ran into thinking about AuraScan: *what if I just line up 20 AI reviewer agents in a row to double-check every card?*
 >
-> "Across 10,000 simulated trials in AgentNet, sequential reviewers lock into a **wrong cascade 30% of the time**—capping final accuracy at **70%**. If you hide earlier verdicts and let those exact same 20 reviewers vote **independently**, accuracy jumps to **81%**—for free."
+> **`[CLASS CONNECTION — Information Cascades & Bayes' Rule]`**  
+> *"If each reviewer sees earlier verdicts (the **urn model** from lecture, 60% private accuracy), Bayes' rule proves that once 'accepts' lead 'rejects' by **2**, every later reviewer rationally ignores its own check and copies the line."*
+>
+> "Across 10,000 trials, sequential reviewers lock into a **wrong cascade 30% of the time** (only **70%** accurate). Simply hiding earlier verdicts and taking an **independent majority vote** jumps accuracy to **81%**—for free."
 
 ---
 
 ## CHAPTER 6 (13:45 – 16:00)
-### Question 6: *"So how do we actually engineer AI systems that don't hallucinate in cascades—and what's still missing?"*
+### Question 6: *"So what did I actually learn for AuraScan—and what's still missing?"*
 
-**[VISUAL: Clean 3-rule takeaway slide, then a quick Limitations & Next Steps slide.]**
+### 6.1 Three Engineering Rules I'm Taking Back to AuraScan
+**[VISUAL — SLIDE 9 (Left): 3 numbered color-coded rule cards.]**
+> "Every question we asked comes down to **three concrete rules** I can actually apply to AuraScan:
+> 1. **Guard your bow-tie bottleneck, not your highest-degree hub.** Put strict deterministic verification on `GradeEngine` (core chokepoint) and `EvidenceSynth → ResearchCache` (local bridge).
+> 2. **Push key aggregators past `q > 1/d`.** Requiring at least 2 of 4 sources to agree at `EvidenceSynth` stops single-source hallucinations before they ever hit cache.
+> 3. **Keep reviewers blind until vote time.** Independent checks beat sequential herding (`81%` vs. `70%`) at zero extra compute."
 
-> "Let's come all the way back to the question we started with: *why did guarding the most connected node fail completely, and where should your fact-checker actually go?*
+### 6.2 Honest Limitations & What I'd Build Next
+**[VISUAL — SLIDE 9 (Right): Limitations & 22/22 test verification card.]**
+> "This prototype still has real limits:
+> - Adoption is **binary** (clean vs. infected) with no confidence decay or recovery across hops.
+> - `greedy` cheats by knowing the seed, so it's a theoretical ceiling, not a runtime strategy.
+> - Next steps: **weighted trust edges** (official regulators outweighing a single study), **recovery dynamics**, and calibrating `q` on real audit logs.
 >
-> Everything we saw boils down to **three practical rules** for anyone building multi-agent AI systems:
->
-> 1. **Match your fact-checker to your graph's bow-tie, not just degree.** On a directed pipeline (`IN → SCC → OUT`), out-degree hubs sit too early and PageRank sits too late. Put your guard on the **betweenness bottleneck** (`GradeEngine`) and the **local bridge** (`EvidenceSynth → ResearchCache`).
-> 2. **Push key aggregators past the tipping point.** Raising `q` above `1/d` on just one fan-in node (`EvidenceSynth` at `q = 0.50`) turns the rest of the graph into a blocking cluster and stops single-source errors cold.
-> 3. **Keep reviewers blind to each other.** Independent majority voting prevents Bayesian herding and lifts accuracy from 70% to 81% with zero extra compute.
->
-> **Where this prototype falls short—and what I'd build next:**
-> - States are currently **binary** (clean vs. infected) with no confidence decay or self-correction across hops.
-> - `greedy` knows where the hallucination starts, so it's a theoretical ceiling rather than a live runtime picker.
-> - AuraScan's 12-agent graph is a clean conceptual model rather than raw production logs.
-> - Next, I'd add **weighted trust edges** (so an official regulator outweighs a single study), **recovery dynamics**, and calibration on real agent traces.
->
-> Every algorithm—from PageRank and HITS to Girvan–Newman, threshold cascades, and Bayesian herding—is verified by **22 automated tests** against lecture examples, and all figures and animations regenerate from one script (`bash run_experiments.sh`).
->
-> So the next time someone tells you to guard the biggest hub in a network... ask them which direction the arrows point first. Thanks for watching—happy to take any questions!"
+> Every algorithm is verified by **22 pytest unit tests** matching CECS 427 lecture examples, and `bash run_experiments.sh` reproduces every chart and animation."
 
----
-
-## Quick Live-Demo Checklist
-
-Before recording or presenting, open a terminal in `CECS427-Project/` with big text:
-1. Run `python3 -m pytest -q` (confirm `22 passed`).
-2. Have the three MP4s cued in order:
-   - Chapter 2: `results/anim_agent_decision.mp4`
-   - Chapter 3: `results/anim_aurascan_cascade.mp4`
-   - Chapter 4: `results/anim_before_after.mp4`
-3. Copy-paste the 5 Chapter 4 terminal commands (`rank`, then `simulate` with `hub`, `pagerank`, `betweenness`, `greedy`).
+### 6.3 Closing Callback to the Hook
+**[VISUAL — SLIDE 10: Dark closing quote + GitHub link.]**
+> "So the next time you're building an AI pipeline—or anyone tells you to guard the biggest hub in a network...
+>
+> **ask which way the arrows point first.**
+>
+> Thank you—I'd love to take your questions!"
