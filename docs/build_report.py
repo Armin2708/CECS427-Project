@@ -147,8 +147,8 @@ def build_pdf():
     story.append(Paragraph("California State University, Long Beach", meta_style))
     story.append(Paragraph("December 2026", meta_style))
     story.append(Spacer(1, 0.5 * inch))
-    story.append(Paragraph("Repository: https://github.com/Armin2708/CECS427-Project", meta_style))
-    story.append(Paragraph("Video presentation: https://youtu.be/49tECjwCdB4", meta_style))
+    story.append(Paragraph("Repository: <link href='https://github.com/Armin2708/CECS427-Project' color='#1f5fd6'><u>https://github.com/Armin2708/CECS427-Project</u></link>", meta_style))
+    story.append(Paragraph("Video presentation: <link href='https://youtu.be/49tECjwCdB4' color='#1f5fd6'><u>https://youtu.be/49tECjwCdB4</u></link>", meta_style))
     story.append(PageBreak())
 
     # ---- PAGES 2-3: EXACTLY 2 PAGES OF BODY (12pt, single-spaced, 1-inch margins) ----
