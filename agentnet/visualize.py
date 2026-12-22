@@ -526,7 +526,7 @@ def animate_before_after(G, res_before, res_after, seeds, verifiers, path, strat
         fig.legend(handles, labels, loc="lower center", ncol=5, fontsize=9.5, frameon=False, bbox_to_anchor=(0.5, 0.015))
 
         fig.suptitle(
-            f"{title or 'Before vs. After Verifier Placement'}  —  Step {display_step}/{max_len - 1}",
+            f"{title or 'Before vs. After Verifier Placement'}  |  Step {display_step}/{max_len - 1}",
             fontsize=14, fontweight="bold", color=TEXT_DARK, y=0.965,
         )
 

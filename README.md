@@ -1,6 +1,6 @@
 # AgentNet: Hallucination Cascades in Multi-Agent Systems
 
-**CECS 427: Dynamic Networks** — Individual Project by **Armin Rad**
+**CECS 427: Dynamic Networks**: Individual Project by **Armin Rad**
 
 Modern software workflows increasingly chain specialized automated agents together: scanners ingest raw inputs, parsers extract structure, retrievers pull external sources, synthesizers write into a shared cache, and downstream graders and UI surfaces consume those outputs. When one upstream agent produces a false or over-confident claim (a hallucination), downstream agents that rely on it can adopt the error and pass it all the way to the user.
 
@@ -44,23 +44,23 @@ Suppose `LitRetriever` hallucinates a false claim at threshold `q = 0.25` (payof
 
 | Scenario (12 agents, `q = 0.25`) | Verifier Chosen | Final Infected | Steps | Outcome |
 |---|---|---|---|---|
-| `LitRetriever` seed, no verifiers | — | **8/12 (66.7%)** | 5 | Reaches `ProductCard` and `ContentHub` |
-| `LitRetriever` seed, `q = 0.30` (or `synthesizer=0.50`) | — | **1/12 (8.3%)** | 0 | Blocked by cluster of density `0.75 > 1 - q` |
-| `LitRetriever` seed, 1 verifier by **degree** or **HITS hub** | `IngredientParser` | **8/12 (66.7%)** | 5 | **Failed completely** — zero reduction |
-| `LitRetriever` seed, 1 verifier by **PageRank** | `ContentHub` | **7/12 (58.3%)** | 4 | Too late — downstream sink |
-| `LitRetriever` seed, 1 verifier by **HITS authority** | `ProductCard` | **7/12 (58.3%)** | 5 | Too late — still hits `ContentHub` |
-| `LitRetriever` seed, 1 verifier by **betweenness** | `GradeEngine` | **3/12 (25.0%)** | 2 | **Best heuristic** — saves all 4 user surfaces |
-| `LitRetriever` seed, 1 verifier by **greedy** | `EvidenceSynth` | **1/12 (8.3%)** | 0 | Upper bound — guards the sole local bridge |
-| `ResearchCache` seed (stale cache), no verifiers | — | **6/12 (50.0%)** | 3 | Reaches all user surfaces |
+| `LitRetriever` seed, no verifiers | - | **8/12 (66.7%)** | 5 | Reaches `ProductCard` and `ContentHub` |
+| `LitRetriever` seed, `q = 0.30` (or `synthesizer=0.50`) | - | **1/12 (8.3%)** | 0 | Blocked by cluster of density `0.75 > 1 - q` |
+| `LitRetriever` seed, 1 verifier by **degree** or **HITS hub** | `IngredientParser` | **8/12 (66.7%)** | 5 | **Failed completely**: zero reduction |
+| `LitRetriever` seed, 1 verifier by **PageRank** | `ContentHub` | **7/12 (58.3%)** | 4 | Too late: downstream sink |
+| `LitRetriever` seed, 1 verifier by **HITS authority** | `ProductCard` | **7/12 (58.3%)** | 5 | Too late: still hits `ContentHub` |
+| `LitRetriever` seed, 1 verifier by **betweenness** | `GradeEngine` | **3/12 (25.0%)** | 2 | **Best heuristic**: saves all 4 user surfaces |
+| `LitRetriever` seed, 1 verifier by **greedy** | `EvidenceSynth` | **1/12 (8.3%)** | 0 | Upper bound: guards the sole local bridge |
+| `ResearchCache` seed (stale cache), no verifiers | - | **6/12 (50.0%)** | 3 | Reaches all user surfaces |
 | `ResearchCache` seed, 1 verifier by **degree / hub** | `IngredientParser` | **6/12 (50.0%)** | 3 | **Failed completely** |
-| `ResearchCache` seed, 1 verifier by **betweenness** | `GradeEngine` | **1/12 (8.3%)** | 0 | **Matches greedy** — stops cache poisoning cold |
+| `ResearchCache` seed, 1 verifier by **betweenness** | `GradeEngine` | **1/12 (8.3%)** | 0 | **Matches greedy**: stops cache poisoning cold |
 
 ### Why My Prediction Was Wrong
 My prediction failed because **network topology matters as much as node degree**:
 1. On `research_team.csv`, every node belongs to a single giant strongly connected component (`SCC = 19, IN = 0, OUT = 0`), so verifying a high out-degree hub cuts feedback loops everywhere.
 2. AuraScan is a **directed bow-tie pipeline** (`IN -> SCC -> OUT`). Its top out-degree and HITS hub node is `IngredientParser` (out-degree `6`, hub score `0.155`), which sits **upstream** of `LitRetriever` and `ResearchCache`. Verifying it intercepts nothing once retrieval or cache contamination begins.
 3. PageRank (`ContentHub`, `0.595`) and HITS authority (`ProductCard`, `0.144`) fail for the opposite reason: they concentrate in the `OUT` component, *after* the false claim has already corrupted grading and organ mapping.
-4. **Betweenness centrality** targets the true directed chokepoint — `GradeEngine` inside the `SCC` core — cutting the `LitRetriever` cascade from `8/12` down to `3/12` (protecting every user-facing surface) and cutting stale-cache poisoning from `6/12` to `1/12`. Across 24 random-seed trials with `k = 1` verifier, betweenness remained the #1 heuristic (`43.4%` mean adopters vs. `49.3%` for degree/hub and `57.6%` with no defense). Only at `k = 2` verifiers does HITS hub overtake betweenness (`32.6%` vs. `38.9%`), because the second-ranked hub is `GradeEngine` itself.
+4. **Betweenness centrality** targets the true directed chokepoint: `GradeEngine` inside the `SCC` core: cutting the `LitRetriever` cascade from `8/12` down to `3/12` (protecting every user-facing surface) and cutting stale-cache poisoning from `6/12` to `1/12`. Across 24 random-seed trials with `k = 1` verifier, betweenness remained the #1 heuristic (`43.4%` mean adopters vs. `49.3%` for degree/hub and `57.6%` with no defense). Only at `k = 2` verifiers does HITS hub overtake betweenness (`32.6%` vs. `38.9%`), because the second-ranked hub is `GradeEngine` itself.
 
 ---
 
